@@ -8,6 +8,7 @@ classdef Standard_Mapping
             tic;
 
             % 重置网格节点质量、动量和力
+            % zhou(2025)论文第一步
             Grid = Grid.reset_grid_mass_momentum_force();
 
             particles_num = Particle.particles_num;
@@ -24,6 +25,7 @@ classdef Standard_Mapping
             stress_tensors(1,2,:) = stress_xy;
             stress_tensors(2,1,:) = stress_xy;
 
+            % zhou(2025)论文第二步
             % 预计算所有质点的有效索引和权重 - 向量化优化
             for p = 1:particles_num
                 base = base_all(p, :);
@@ -56,20 +58,38 @@ classdef Standard_Mapping
                 end
 
                 % 批量处理有效节点 - 向量化优化
+                % zhou(2025)公式16
                 if ~isempty(valid_indices)
-                    % 质量映射 - 向量化
+                    % 质量映射 公式16-1
                     mass_contributions = valid_weights * Particle.particle_mass(p);
                     Grid.grid_mass(valid_indices) = Grid.grid_mass(valid_indices) + mass_contributions;
 
-                    % 动量映射 - 向量化优化
+                    % 速度映射（带质量权重）
                     particle_velocity = Particle.particle_velocity(p,:);
-                    momentum_x = mass_contributions * particle_velocity(1);
-                    momentum_y = mass_contributions * particle_velocity(2);
+                    velocity_x = mass_contributions * particle_velocity(1);
+                    velocity_y = mass_contributions * particle_velocity(2);
 
-                    Grid.grid_momentum(valid_indices, 1) = Grid.grid_momentum(valid_indices, 1) + momentum_x;
-                    Grid.grid_momentum(valid_indices, 2) = Grid.grid_momentum(valid_indices, 2) + momentum_y;
+                    Grid.grid_velocity(valid_indices, 1) = Grid.grid_velocity(valid_indices, 1) + velocity_x;
+                    Grid.grid_velocity(valid_indices, 2) = Grid.grid_velocity(valid_indices, 2) + velocity_y;
+
+                    % 加速度映射（带质量权重）
+                    particle_acceleration = Particle.particle_acceleration(p,:);
+                    acceleration_x = mass_contributions * particle_acceleration(1);
+                    acceleration_y = mass_contributions * particle_acceleration(2);
+
+                    Grid.grid_acceleration(valid_indices, 1) = Grid.grid_acceleration(valid_indices, 1) + acceleration_x;
+                    Grid.grid_acceleration(valid_indices, 2) = Grid.grid_acceleration(valid_indices, 2) + acceleration_y;
+
+                    % 重力力映射
+                    gravity_x = mass_contributions * gravity(1);
+                    gravity_y = mass_contributions * gravity(2);
+
+                    % zhou(2025)表1-4 步骤5
+                    Grid.grid_external_force(valid_indices, 1) = Grid.grid_external_force(valid_indices, 1) + gravity_x;
+                    Grid.grid_external_force(valid_indices, 2) = Grid.grid_external_force(valid_indices, 2) + gravity_y;
 
                     % 应力力映射 - 向量化优化
+                    % zhou(2025)表1-3 步骤5
                     particle_volume = Particle.particle_volume(p);
                     for k = 1:length(valid_indices)
                         stress_force = particle_volume * (stress_tensor * valid_gradients(k,:)')';
@@ -78,15 +98,31 @@ classdef Standard_Mapping
                 end
             end
 
-            % 应用重力到网格节点
-            Grid = Grid.apply_external_force(gravity);
+            % 归一化速度和加速度 - 参考代码格式
+            for i = 1:Grid.grid_node_num
+                if Grid.grid_mass(i) > 1e-16
+                    % 归一化速度公式16-2
+                    Grid.grid_velocity(i, 1) = Grid.grid_velocity(i, 1) / Grid.grid_mass(i);
+                    Grid.grid_velocity(i, 2) = Grid.grid_velocity(i, 2) / Grid.grid_mass(i);
 
-            % 向量化更新网格速度
-            Grid = Grid.update_grid_velocity(dtime);
+                    % 归一化加速度公式16-3
+                    Grid.grid_acceleration(i, 1) = Grid.grid_acceleration(i, 1) / Grid.grid_mass(i);
+                    Grid.grid_acceleration(i, 2) = Grid.grid_acceleration(i, 2) / Grid.grid_mass(i);
+                end
+            end
+
+% % zhou(2025)公式17 步骤3
+            % 计算网格位移增量
+            for i = 1:Grid.grid_node_num
+                if Grid.grid_mass(i) > 1e-16
+                    Grid.grid_displacement(i, 1) = Grid.grid_velocity(i, 1) * dtime + 0.5 * Grid.grid_acceleration(i, 1) * dtime^2;
+                    Grid.grid_displacement(i, 2) = Grid.grid_velocity(i, 2) * dtime + 0.5 * Grid.grid_acceleration(i, 2) * dtime^2;
+                end
+            end
 
             performance_time = toc;
         end
-
+        
         %% # G2P映射方法
         function [Particle, performance_time] = grid_to_particle(obj, Grid, Particle, weight_table, base_all, Xp_all, dtime)
             % 实现标准G2P映射
@@ -97,6 +133,10 @@ classdef Standard_Mapping
             % 预分配内存
             new_velocities = zeros(particles_num, 2);
             velocity_gradients = zeros(2, 2, particles_num);
+            displacement_increments = zeros(particles_num, 2);
+
+            % 加速度映射 - 参考代码格式
+            new_accelerations = zeros(particles_num, 2);
 
             for p = 1:particles_num
                 base = base_all(p, :);
@@ -114,7 +154,6 @@ classdef Standard_Mapping
                         weight = weight_table(p, idx);
 
                         index = base + offset;
-
                         if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
                             index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
                             if index_whole <= Grid.grid_node_num
@@ -127,16 +166,37 @@ classdef Standard_Mapping
                     end
                 end
 
-                % 批量处理有效节点 - 向量化优化
+                % 批量处理有效节点
                 if ~isempty(valid_indices)
-                    % 预计算网格速度
+                    % 预计算网格物理量
                     grid_velocities = Grid.grid_velocity(valid_indices, :);
+                    grid_accelerations = Grid.grid_acceleration(valid_indices, :);
+                    grid_displacements = Grid.grid_displacement(valid_indices, :);
 
-                    % 速度映射 - 向量化
-                    velocity_contributions = valid_weights .* grid_velocities;
-                    new_velocities(p, :) = sum(velocity_contributions, 1);
+                    % 同时映射速度、加速度、位移增量 - 参考代码格式
+                    ve = zeros(1, 2);
+                    ac = zeros(1, 2);
+                    du = zeros(1, 2);
 
-                    % 速度梯度计算 - 向量化优化
+                    for k = 1:length(valid_indices)
+                        % zhou(2025)公式19-3 步骤7
+                        ve(1) = ve(1) + valid_weights(k) * grid_velocities(k, 1);
+                        ve(2) = ve(2) + valid_weights(k) * grid_velocities(k, 2);
+
+                        % zhou(2025)公式19-2 步骤7
+                        ac(1) = ac(1) + valid_weights(k) * grid_accelerations(k, 1);
+                        ac(2) = ac(2) + valid_weights(k) * grid_accelerations(k, 2);
+
+                         % zhou(2025)公式19-1 步骤7
+                        du(1) = du(1) + valid_weights(k) * grid_displacements(k, 1);
+                        du(2) = du(2) + valid_weights(k) * grid_displacements(k, 2);
+                    end
+
+                    new_velocities(p, :) = ve;
+                    new_accelerations(p, :) = ac;
+                    displacement_increments(p, :) = du;
+
+                    % 速度梯度计算保持不变
                     velocity_gradient = zeros(2, 2);
                     for k = 1:length(valid_indices)
                         dpos = (valid_offsets(k,:) - (Xp_all(p, :) - base)) .* Grid.grid_size;
@@ -148,7 +208,10 @@ classdef Standard_Mapping
 
             % 批量更新质点信息 - 完全向量化
             Particle.particle_velocity = new_velocities;
-            Particle.particles_coord = Particle.particles_coord + new_velocities * dtime;
+            % 更新质点加速度
+            Particle.particle_acceleration = new_accelerations;
+            % 使用位移增量更新位置
+            Particle.particles_coord = Particle.particles_coord + displacement_increments;
 
             % 批量更新变形梯度 F 和应变 - 向量化优化
             for p = 1:particles_num
@@ -168,5 +231,6 @@ classdef Standard_Mapping
 
             performance_time = toc;
         end
+
     end
 end

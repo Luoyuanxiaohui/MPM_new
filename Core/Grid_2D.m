@@ -8,12 +8,15 @@ classdef Grid_2D
         gridnum_y = [];        % y方向网格数量
         grid_node_num = [];    % 总网格节点数
         grid_nodes = [];       % 网格节点坐标
+        grid_displacement = [];      % 网格节点位移增量
+
 
         % 网格物理量
-        grid_mass = [];        % 网格节点质量
-        grid_velocity = [];    % 网格节点速度
-        grid_momentum = [];    % 网格节点动量
-        grid_force = [];       % 网格节点力
+        grid_mass = [];            % 网格节点质量
+        grid_acceleration = [];    % 网格节点加速度
+        grid_velocity = [];        % 网格节点速度
+        grid_momentum = [];        % 网格节点动量
+        grid_force = [];           % 网格节点力
 
         % 网格力分量（分别存储）
         grid_internal_force = [];      % 网格节点内力（来自应力）
@@ -74,11 +77,15 @@ classdef Grid_2D
             % 初始化网格物理量
             obj.grid_mass = zeros(obj.grid_node_num, 1, 'double');
             obj.grid_velocity = zeros(obj.grid_node_num, 2, 'double');
+            obj.grid_acceleration = zeros(obj.grid_node_num, 2, 'double');
+
             obj.grid_momentum = zeros(obj.grid_node_num, 2, 'double');
             obj.grid_force = zeros(obj.grid_node_num, 2, 'double');
 
             obj.grid_internal_force = zeros(obj.grid_node_num, 2, 'double');
             obj.grid_external_force = zeros(obj.grid_node_num, 2, 'double');
+
+            obj.grid_displacement = zeros(obj.grid_node_num, 2, 'double');
 
             % 边界节点索引将在需要时由Boundary_Conditions类预计算
             obj.boundary_node_indices = [];
@@ -224,62 +231,15 @@ classdef Grid_2D
             % 重置网格节点的质量、动量和力
             obj.grid_mass(:) = 0;
             obj.grid_velocity(:) = 0;
+            obj.grid_acceleration(:) = 0;
+
             obj.grid_momentum(:) = 0;
             obj.grid_force(:) = 0;
 
             obj.grid_internal_force(:) = 0;
             obj.grid_external_force(:) = 0;
-        end
 
-        %% # 应用外力方法
-        function obj = apply_external_force(obj, gravity)
-            % 应用外力（重力）到网格节点的外部力分量
-            for i = 1:obj.grid_node_num
-                if obj.grid_mass(i) > 1e-16
-                    obj.grid_external_force(i, :) = obj.grid_external_force(i, :) + obj.grid_mass(i) * gravity;
-                end
-            end
-        end
-
-
-        %% # 更新网格节点速度方法
-        function obj = update_grid_velocity(obj, dtime)
-            % 动量方程: m_{iI} \ddot{u}_{iI} = f_{iI}^{ext} + f_{iI}^{int} + f_{iI}^{damp}
-            % 阻尼力公式: f_{iI}^{damp} = ζ * sign(\dot{u}_{iI}) * |f_{iI}^{ext} + f_{iI}^{int}|
-            % 注意: 内力 grid_internal_force 已经包含负号
-
-            for i = 1:obj.grid_node_num
-                if obj.grid_mass(i) > 1e-16
-                    % 计算净力（外力 - 内力）
-                    net_force_x = obj.grid_external_force(i, 1) - obj.grid_internal_force(i, 1);
-                    net_force_y = obj.grid_external_force(i, 2) - obj.grid_internal_force(i, 2);
-
-                    % 如果阻尼系数大于0，计算阻尼力
-                    if obj.damping_coefficient > 0
-                        % 计算阻尼力分量（方向与速度相反）
-                        damping_force_x = obj.damping_coefficient * abs(net_force_x) * sign(obj.grid_velocity(i, 1));
-                        damping_force_y = obj.damping_coefficient * abs(net_force_y) * sign(obj.grid_velocity(i, 2));
-
-                        % 总力 = 净力 - 阻尼力
-                        total_force_x = net_force_x - damping_force_x;
-                        total_force_y = net_force_y - damping_force_y;
-                    else
-                        % 无阻尼情况
-                        total_force_x = net_force_x;
-                        total_force_y = net_force_y;
-                    end
-
-                    % 更新总力属性
-                    obj.grid_force(i, 1) = total_force_x;
-                    obj.grid_force(i, 2) = total_force_y;
-
-                    % 更新速度
-                    obj.grid_velocity(i, 1) = obj.grid_momentum(i, 1) / obj.grid_mass(i) + ...
-                        total_force_x / obj.grid_mass(i) * dtime;
-                    obj.grid_velocity(i, 2) = obj.grid_momentum(i, 2) / obj.grid_mass(i) + ...
-                        total_force_y / obj.grid_mass(i) * dtime;
-                end
-            end
+            obj.grid_displacement(:) = 0;
         end
 
         function obj = set_damping(obj, damping_value)

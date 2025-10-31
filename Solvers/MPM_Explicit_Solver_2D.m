@@ -30,25 +30,23 @@ Grid = Grid.reset_grid_mass_momentum_force();
 %% 3. 使用工厂创建映射策略
 mapping_strategy = Mapping_Factory.create_mapping(mapping_type);
 
-%% 4. P2G映射（包含重力应用）
+%% 4. P2G映射（第一阶段：只映射质量和动量）
 [Grid, p2g_time] = mapping_strategy.particle_to_grid(Grid, Particle, ...
     weight_table, weight_gradient_table, base_all, ...
     solver.gravity, solver.dtime);
-solver.performance_stats.P2G = solver.performance_stats.P2G + p2g_time;
 
 %% 5. 应用边界条件
 Grid = Boundary_Conditions.apply_boundary_conditions(Grid, solver.boundary_type);
 
-%% 6. 求解动量方程
-Grid = Grid.update_grid_velocity(solver.dtime);
+%% 6. 求解动量方程（包含阻尼）
+[Grid, Particle] = MPM_Solve_Momentum(Grid, Particle, solver.dtime);
 
 %% 7. 应用边界条件
 Grid = Boundary_Conditions.apply_boundary_conditions(Grid, solver.boundary_type);
 
-%% 8. G2P映射
+%% 8. G2P映射（使用中间速度）
 [Particle, g2p_time] = mapping_strategy.grid_to_particle(Grid, Particle, ...
     weight_table, base_all, Xp_all, solver.dtime);
-solver.performance_stats.G2P = solver.performance_stats.G2P + g2p_time;
 
 %% 9. 本构模型计算
 tic_constitutive = tic;

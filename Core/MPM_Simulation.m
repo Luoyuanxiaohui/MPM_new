@@ -8,6 +8,8 @@ classdef MPM_Simulation
         total_time = 0.0;       % 当前时间
         target_total_time = 5.0; % 目标总时间
         gravity = [0.0, -9.8];  % 重力加速度
+        enable_CFL = false;     % CFL条件开关 (默认关闭)
+        CFL_number = 0.1;       % CFL数 (默认0.1)
 
         % 性能统计
         performance_stats = struct(); % 性能统计信息
@@ -90,10 +92,67 @@ classdef MPM_Simulation
                     case 'shape_function_type'
                         obj.shape_function_type = param_value;
                         case 'mapping_type'
-    obj.mapping_type = param_value;
-                    otherwise
-                        warning('未知参数: %s', param_name);
+                            obj.mapping_type = param_value;
+                        case 'enable_CFL'
+                            obj.enable_CFL = param_value;
+                        case 'CFL_number'
+                            obj.CFL_number = param_value;
+                        otherwise
+                            warning('未知参数: %s', param_name);
+                    end
                 end
+        end
+    
+        %% # CFL条件计算方法
+        function [cfl_dtime, max_velocity, wave_speed] = compute_CFL_condition(obj, Grid, Particle)
+            % CFL条件计算: Δt = C_r * h / max(c, ‖ẋ‖)
+            % c = √((K + 4/3 G) / ρ)
+            % 输入:
+            %   Grid: 网格对象
+            %   Particle: 质点对象
+            % 输出:
+            %   cfl_dtime: CFL条件计算的时间步长
+            %   max_velocity: 最大质点速度
+            %   wave_speed: 材料波速
+
+            % 获取网格尺寸 (取最小网格尺寸)
+            h = min(Grid.grid_size);
+
+            % 计算最大质点速度
+            particle_velocities = Particle.particle_velocity;
+            velocity_norms = sqrt(particle_velocities(:,1).^2 + particle_velocities(:,2).^2);
+            max_velocity = max(velocity_norms);
+
+            % 获取材料参数
+            material = Particle.material_parameters;
+            E = material.E;
+            nu = material.nu;
+            rho = material.rho;
+
+            % 计算弹性常数 (平面应变)
+            lambda = E * nu / ((1 + nu) * (1 - 2 * nu));
+            mu = E / (2 * (1 + nu));
+
+            % 计算体积模量 K
+            K = lambda + 2/3 * mu;
+
+            % 计算材料波速: c = √((K + 4/3 G) / ρ)
+            % 注意: G = mu (剪切模量)
+            wave_speed = sqrt((K + 4/3 * mu) / rho);
+
+            % 计算CFL时间步长: Δt = C_r * h / max(c, ‖ẋ‖)
+            denominator = max(wave_speed, max_velocity);
+            if denominator > 0
+                cfl_dtime = obj.CFL_number * h / denominator;
+            else
+                % 如果速度和波速都为0，使用默认值
+                cfl_dtime = obj.CFL_number * h / wave_speed;
+            end
+
+            % 只在CFL打开或需要调整时输出CFL条件信息
+            if obj.enable_CFL || obj.dtime > cfl_dtime
+                fprintf('CFL条件检查: 网格尺寸=%.6f, 最大速度=%.6f, 波速=%.6f, CFL时间步长=%.6e\n', ...
+                    h, max_velocity, wave_speed, cfl_dtime);
             end
         end
 
@@ -220,6 +279,26 @@ classdef MPM_Simulation
             for step = 1:total_steps
                 tic_step = tic;
 
+                % 检查CFL条件并调整时间步长
+                [cfl_dtime, max_velocity, wave_speed] = obj.compute_CFL_condition(Grid, Particle);
+
+                if obj.enable_CFL
+                    % 情况1：CFL打开 - 自动调整
+                    obj.dtime = cfl_dtime;
+                    % 重新计算总步数
+                    total_steps = round(total_time / obj.dtime);
+                else
+                    % 情况2：CFL关闭 - 安全检查
+                    if obj.dtime > cfl_dtime
+                        % 用户设置超过CFL限制，强制使用CFL限制
+                        fprintf('警告：时间步长 %.6e 超过CFL限制 %.6e，强制使用CFL限制\n', obj.dtime, cfl_dtime);
+                        obj.dtime = cfl_dtime;
+                        % 重新计算总步数
+                        total_steps = round(total_time / obj.dtime);
+                    end
+                    % 如果用户设置小于CFL限制，保持用户设置
+                end
+
                 % 使用求解器执行单步计算
                 [Grid, Particle] = solver_func(Grid, Particle, obj);
 
@@ -230,8 +309,8 @@ classdef MPM_Simulation
                 % 定期输出进度（按指定间隔或每1%进度）
                 if rem(step, progress_interval) == 0 || rem(step, max(1, round(total_steps/100))) == 0
                     progress = step / total_steps * 100;
-                    fprintf('进度: %.1f%% (步数: %d/%d, 时间: %.4f s)\n', ...
-                        progress, step, total_steps, obj.total_time);
+                    fprintf('进度: %.1f%% (步数: %d/%d, 时间: %.4f s, 时间步长: %.6e)\n', ...
+                        progress, step, total_steps, obj.total_time, obj.dtime);
                 end
 
                 % 更新实时动画
