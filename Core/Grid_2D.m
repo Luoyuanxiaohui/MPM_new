@@ -244,19 +244,42 @@ classdef Grid_2D
 
         %% # 更新网格节点速度方法
         function obj = update_grid_velocity(obj, dtime)
-            % 更新网格节点速度，使用分别存储的内力和外力
-            total_force = obj.get_total_force();
+            % 动量方程: m_{iI} \ddot{u}_{iI} = f_{iI}^{ext} + f_{iI}^{int} + f_{iI}^{damp}
+            % 阻尼力公式: f_{iI}^{damp} = ζ * sign(\dot{u}_{iI}) * |f_{iI}^{ext} + f_{iI}^{int}|
+            % 注意: 内力 grid_internal_force 已经包含负号
+
             for i = 1:obj.grid_node_num
                 if obj.grid_mass(i) > 1e-16
-                    obj.grid_velocity(i, :) = obj.grid_momentum(i, :) / obj.grid_mass(i) + ...
-                        total_force(i, :) / obj.grid_mass(i) * dtime;
+                    % 计算净力（外力 + 内力）
+                    net_force_x = obj.grid_external_force(i, 1) + obj.grid_internal_force(i, 1);
+                    net_force_y = obj.grid_external_force(i, 2) + obj.grid_internal_force(i, 2);
+
+                    % 如果阻尼系数大于0，计算阻尼力
+                    if obj.damping_coefficient > 0
+                        % 计算阻尼力分量（方向与速度相反）
+                        damping_force_x = -obj.damping_coefficient * abs(net_force_x) * sign(obj.grid_velocity(i, 1));
+                        damping_force_y = -obj.damping_coefficient * abs(net_force_y) * sign(obj.grid_velocity(i, 2));
+
+                        % 总力 = 净力 + 阻尼力
+                        total_force_x = net_force_x + damping_force_x;
+                        total_force_y = net_force_y + damping_force_y;
+                    else
+                        % 无阻尼情况
+                        total_force_x = net_force_x;
+                        total_force_y = net_force_y;
+                    end
+
+                    % 更新总力属性
+                    obj.grid_force(i, 1) = total_force_x;
+                    obj.grid_force(i, 2) = total_force_y;
+
+                    % 更新速度
+                    obj.grid_velocity(i, 1) = obj.grid_momentum(i, 1) / obj.grid_mass(i) + ...
+                        total_force_x / obj.grid_mass(i) * dtime;
+                    obj.grid_velocity(i, 2) = obj.grid_momentum(i, 2) / obj.grid_mass(i) + ...
+                        total_force_y / obj.grid_mass(i) * dtime;
                 end
             end
-        end
-
-        function total_force = get_total_force(obj)
-            % 计算网格节点的总力：总力 = 外力  + 内力
-            total_force = obj.grid_external_force  + obj.grid_internal_force;
         end
 
         function obj = set_damping(obj, damping_value)

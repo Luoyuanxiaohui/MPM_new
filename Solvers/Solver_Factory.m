@@ -1,7 +1,7 @@
 classdef Solver_Factory
     %% # 求解器工厂类 - 管理所有求解器类型
     % 采用工厂模式设计，便于添加新的求解器类型
-    
+
     properties (Constant)
         % 支持的求解器类型
         EXPLICIT = 'explicit';
@@ -9,7 +9,7 @@ classdef Solver_Factory
         USL = 'usl';
         MUSL = 'musl';
     end
-    
+
     methods (Static)
         %% # 创建求解器方法
         function solver_func = create_solver(solver_type)
@@ -18,7 +18,7 @@ classdef Solver_Factory
             %   solver_type - 求解器类型 ('explicit', 'implicit', 'usl', 'musl')
             % 输出:
             %   solver_func - 求解器函数句柄
-            
+
             switch solver_type
                 case Solver_Factory.EXPLICIT
                     solver_func = @MPM_Explicit_Solver_2D;
@@ -32,16 +32,16 @@ classdef Solver_Factory
                     error('不支持的求解器类型: %s', solver_type);
             end
         end
-        
+
         %% # 获取支持的求解器类型列表
         function types = get_supported_types()
             types = {
                 Solver_Factory.EXPLICIT, ...
                 Solver_Factory.MUSL, ...
                 Solver_Factory.USL
-            };
+                };
         end
-        
+
         %% # 获取求解器信息
         function info = get_solver_info(solver_type)
             % 获取指定求解器的详细信息
@@ -78,14 +78,14 @@ classdef Solver_Factory
                     error('不支持的求解器类型: %s', solver_type);
             end
         end
-        
+
         %% # 验证求解器类型
         function is_valid = validate_solver_type(solver_type)
             % 验证求解器类型是否有效
             types = Solver_Factory.get_supported_types();
             is_valid = any(strcmp(solver_type, types));
         end
-        
+
         %% # 显示所有支持的求解器信息
         function display_all_solvers()
             fprintf('\n=== 支持的求解器类型 ===\n');
@@ -99,7 +99,7 @@ classdef Solver_Factory
                 fprintf('   实现状态: %s\n\n', info.implementation);
             end
         end
-        
+
         %% # 求解器性能对比
         function compare_solvers()
             % 求解器性能对比（概念性）

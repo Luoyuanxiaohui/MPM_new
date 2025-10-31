@@ -45,13 +45,21 @@ material.display_info();
 %% 4. 创建模拟控制器
 fprintf('4. 创建模拟控制器...\n');
 simulation = MPM_Simulation();
-simulation.dtime = 1e-4;                  % 时间步长
-simulation.target_total_time = 0.1;       % 目标总时间
+simulation.dtime = 1e-3;                  % 时间步长
+simulation.target_total_time = 10;       % 目标总时间
 simulation.gravity = [0, -9.8];           % 重力加速度
 simulation.boundary_type = 'bounce';      % 边界类型
 simulation.solver_type = 'explicit';      % 求解器类型
-mapping_type = 'standard';    % 映射策略类型
+Grid.damping_coefficient = 0.2;    % 人工阻尼系数 (0.0-1.0)
+simulation.mapping_type = 'standard';    % 映射策略类型
 fprintf('   模拟控制器创建完成\n');
+
+% 阻尼系数说明：
+% 0.0 - 无阻尼
+% 0.01-0.1 - 轻微阻尼，适合大多数情况
+% 0.1-0.3 - 中等阻尼，适合快速收敛
+% 0.3-1.0 - 强阻尼，适合抑制振荡
+
 
 %% 5. 设置边界条件
 fprintf('5. 设置边界条件...\n');

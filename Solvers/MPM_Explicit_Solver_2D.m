@@ -43,7 +43,7 @@ Grid = Boundary_Conditions.apply_boundary_conditions(Grid, solver.boundary_type)
 Grid = Grid.update_grid_velocity(solver.dtime);
 
 %% 7. 应用边界条件
-% Grid = Boundary_Conditions.apply_boundary_conditions(Grid, solver.boundary_type);
+Grid = Boundary_Conditions.apply_boundary_conditions(Grid, solver.boundary_type);
 
 %% 8. G2P映射
 [Particle, g2p_time] = mapping_strategy.grid_to_particle(Grid, Particle, ...
