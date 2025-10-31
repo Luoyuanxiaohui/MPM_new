@@ -72,7 +72,7 @@ classdef Standard_Mapping
                     % 应力力映射 - 向量化优化
                     particle_volume = Particle.particle_volume(p);
                     for k = 1:length(valid_indices)
-                        stress_force = -particle_volume * (stress_tensor * valid_gradients(k,:)')';
+                        stress_force = particle_volume * (stress_tensor * valid_gradients(k,:)')';
                         Grid.grid_internal_force(valid_indices(k), :) = Grid.grid_internal_force(valid_indices(k), :) + stress_force;
                     end
                 end

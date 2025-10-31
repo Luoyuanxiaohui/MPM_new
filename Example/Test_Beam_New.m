@@ -45,7 +45,7 @@ material.display_info();
 %% 4. 创建模拟控制器
 fprintf('4. 创建模拟控制器...\n');
 simulation = MPM_Simulation();
-simulation.dtime = 1e-3;                  % 时间步长
+simulation.dtime = 1e-4;                  % 时间步长
 simulation.target_total_time = 10;       % 目标总时间
 simulation.gravity = [0, -9.8];           % 重力加速度
 simulation.boundary_type = 'bounce';      % 边界类型
