@@ -42,8 +42,8 @@ Grid = Boundary_Conditions.apply_boundary_conditions(Grid, solver.boundary_type)
 %% 6. 求解动量方程
 Grid = Grid.update_grid_velocity(solver.dtime);
 
-%% 7. 应用边界条件（速度更新后，确保边界节点速度不被覆盖）
-Grid = Boundary_Conditions.apply_boundary_conditions(Grid, solver.boundary_type);
+%% 7. 应用边界条件
+% Grid = Boundary_Conditions.apply_boundary_conditions(Grid, solver.boundary_type);
 
 %% 8. G2P映射
 [Particle, g2p_time] = mapping_strategy.grid_to_particle(Grid, Particle, ...
@@ -52,7 +52,7 @@ solver.performance_stats.G2P = solver.performance_stats.G2P + g2p_time;
 
 %% 9. 本构模型计算
 tic_constitutive = tic;
-% 使用新的材料参数管理架构
+
 Particle = Particle.update_stress();
 constitutive_time = toc(tic_constitutive);
 solver.performance_stats.Constitutive = solver.performance_stats.Constitutive + constitutive_time;

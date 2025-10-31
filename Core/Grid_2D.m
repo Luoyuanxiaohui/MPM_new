@@ -15,6 +15,11 @@ classdef Grid_2D
         grid_momentum = [];    % 网格节点动量
         grid_force = [];       % 网格节点力
 
+        % 网格力分量（分别存储）
+        grid_internal_force = [];      % 网格节点内力（来自应力）
+        grid_external_force = [];      % 网格节点外力（重力、边界力等）
+
+
         % 边界条件
         Fixed_Vx = [];         % x方向固定边界 [节点索引, 固定值]
         Fixed_Vy = [];         % y方向固定边界 [节点索引, 固定值]
@@ -71,6 +76,9 @@ classdef Grid_2D
             obj.grid_velocity = zeros(obj.grid_node_num, 2, 'double');
             obj.grid_momentum = zeros(obj.grid_node_num, 2, 'double');
             obj.grid_force = zeros(obj.grid_node_num, 2, 'double');
+
+            obj.grid_internal_force = zeros(obj.grid_node_num, 2, 'double');
+            obj.grid_external_force = zeros(obj.grid_node_num, 2, 'double');
 
             % 边界节点索引将在需要时由Boundary_Conditions类预计算
             obj.boundary_node_indices = [];
@@ -218,28 +226,37 @@ classdef Grid_2D
             obj.grid_velocity(:) = 0;
             obj.grid_momentum(:) = 0;
             obj.grid_force(:) = 0;
+
+            obj.grid_internal_force(:) = 0;
+            obj.grid_external_force(:) = 0;
         end
 
         %% # 应用外力方法
         function obj = apply_external_force(obj, gravity)
-            % 应用外力（重力）到网格节点
+            % 应用外力（重力）到网格节点的外部力分量
             for i = 1:obj.grid_node_num
                 if obj.grid_mass(i) > 1e-16
-                    obj.grid_force(i, :) = obj.grid_force(i, :) + obj.grid_mass(i) * gravity;
+                    obj.grid_external_force(i, :) = obj.grid_external_force(i, :) + obj.grid_mass(i) * gravity;
                 end
             end
         end
 
+
         %% # 更新网格节点速度方法
         function obj = update_grid_velocity(obj, dtime)
-            % 更新网格节点速度
-            % 输入: dtime - 时间步长（从MPM_Solver传递）
+            % 更新网格节点速度，使用分别存储的内力和外力
+            total_force = obj.get_total_force();
             for i = 1:obj.grid_node_num
                 if obj.grid_mass(i) > 1e-16
                     obj.grid_velocity(i, :) = obj.grid_momentum(i, :) / obj.grid_mass(i) + ...
-                        obj.grid_force(i, :) / obj.grid_mass(i) * dtime;
+                        total_force(i, :) / obj.grid_mass(i) * dtime;
                 end
             end
+        end
+
+        function total_force = get_total_force(obj)
+            % 计算网格节点的总力：总力 = 外力  + 内力
+            total_force = obj.grid_external_force  + obj.grid_internal_force;
         end
 
         function obj = set_damping(obj, damping_value)
