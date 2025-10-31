@@ -3,8 +3,21 @@ classdef Boundary_Conditions
     methods (Static)
         %% # 预计算边界节点索引方法
         function Grid = precompute_boundary_indices(Grid, bound_thickness)
-            % 预计算边界节点索引
-            % 输入: bound_thickness - 边界厚度（网格单元数，默认3）
+            % precompute_boundary_indices - 预计算边界节点索引
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.precompute_boundary_indices(Grid)
+            %   Grid = Boundary_Conditions.precompute_boundary_indices(Grid, bound_thickness)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   bound_thickness - 边界厚度（网格单元数，默认3）(可选)
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   预计算左、右、上、下边界的节点索引，用于高效边界条件处理
             
             if nargin < 2
                 bound_thickness = 3;  % 默认边界厚度
@@ -34,12 +47,23 @@ classdef Boundary_Conditions
 
         %% # 设置边界条件方法
         function Grid = set_boundary(Grid, boundary_type, fixed_dof, values, boundary_coords)
-            % 设置边界条件
-            % 输入:
-            %   boundary_type: 'left', 'right', 'top', 'bottom'
-            %   fixed_dof: [fix_x, fix_y] 固定自由度
-            %   values: [vx_value, vy_value] 固定值
-            %   boundary_coords: [xmin, xmax, ymin, ymax] 边界应用区域
+            % set_boundary - 设置边界条件
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.set_boundary(Grid, boundary_type, fixed_dof, values, boundary_coords)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   boundary_type - 边界类型 ('left', 'right', 'top', 'bottom')
+            %   fixed_dof - 固定自由度 [fix_x, fix_y]
+            %   values - 固定值 [vx_value, vy_value]
+            %   boundary_coords - 边界应用区域 [xmin, xmax, ymin, ymax]
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   在指定边界区域设置固定速度边界条件
 
             tolerance = Grid.grid_size(1) * 0.01;  % 减小容差，更精确地找到边界节点
 
@@ -86,8 +110,20 @@ classdef Boundary_Conditions
 
         %% # 应用边界条件方法
         function Grid = apply_boundary_conditions(Grid, boundary_type)
-            % 应用边界条件到网格节点
-            % boundary_type: 'bounce' - 反弹边界, 'fixed' - 固定边界
+            % apply_boundary_conditions - 应用边界条件到网格节点
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.apply_boundary_conditions(Grid, boundary_type)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   boundary_type - 边界类型 ('bounce' - 反弹边界, 'fixed' - 固定边界)
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   应用指定的边界条件类型到网格节点
 
             % 首先应用Grid中设置的固定边界条件
             Grid = Boundary_Conditions.apply_fixed_velocity_boundary(Grid);
@@ -106,7 +142,19 @@ classdef Boundary_Conditions
 
         %% # 应用反弹边界条件
         function Grid = apply_bounce_boundary(Grid)
-            % 应用反弹边界条件 - 使用Grid预计算的边界节点索引
+            % apply_bounce_boundary - 应用反弹边界条件
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.apply_bounce_boundary(Grid)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   使用Grid预计算的边界节点索引应用反弹边界条件
 
             % 检查边界节点索引是否已计算
             if isempty(Grid.boundary_node_indices) || ~isfield(Grid.boundary_node_indices, 'left')
@@ -139,7 +187,19 @@ classdef Boundary_Conditions
 
         %% # 传统反弹边界条件方法（兼容性）
         function Grid = apply_bounce_boundary_legacy(Grid)
-            % 传统反弹边界条件方法 - 当预计算边界索引不可用时使用
+            % apply_bounce_boundary_legacy - 传统反弹边界条件方法
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.apply_bounce_boundary_legacy(Grid)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   当预计算边界索引不可用时使用的传统反弹边界条件方法
 
             % 获取网格参数
             gridnum_x = Grid.gridnum_x;
@@ -189,7 +249,19 @@ classdef Boundary_Conditions
 
         %% # 应用固定边界条件
         function Grid = apply_fixed_boundary(Grid)
-            % 应用固定边界条件 - 使用Grid预计算的边界节点索引
+            % apply_fixed_boundary - 应用固定边界条件
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.apply_fixed_boundary(Grid)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   使用Grid预计算的边界节点索引应用固定边界条件
 
             % 检查边界节点索引是否已计算
             if isempty(Grid.boundary_node_indices) || ~isfield(Grid.boundary_node_indices, 'left')
@@ -211,7 +283,19 @@ classdef Boundary_Conditions
 
         %% # 传统固定边界条件方法（兼容性）
         function Grid = apply_fixed_boundary_legacy(Grid)
-            % 传统固定边界条件方法 - 当预计算边界索引不可用时使用
+            % apply_fixed_boundary_legacy - 传统固定边界条件方法
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.apply_fixed_boundary_legacy(Grid)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   当预计算边界索引不可用时使用的传统固定边界条件方法
 
             % 获取网格参数
             gridnum_x = Grid.gridnum_x;
@@ -253,7 +337,19 @@ classdef Boundary_Conditions
         
         %% # 应用固定速度边界条件
         function Grid = apply_fixed_velocity_boundary(Grid)
-            % 应用Grid中设置的固定速度边界条件
+            % apply_fixed_velocity_boundary - 应用固定速度边界条件
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.apply_fixed_velocity_boundary(Grid)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   应用Grid中设置的固定速度边界条件
             
             % 应用x方向固定边界
             if ~isempty(Grid.Fixed_Vx)
@@ -274,8 +370,20 @@ classdef Boundary_Conditions
 
         %% # 检查边界节点
         function is_boundary = is_boundary_node(Grid, node_idx)
-            % 检查节点是否为边界节点
-            % 返回: true - 边界节点, false - 内部节点
+            % is_boundary_node - 检查节点是否为边界节点
+            %
+            % 语法:
+            %   is_boundary = Boundary_Conditions.is_boundary_node(Grid, node_idx)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   node_idx - 节点索引
+            %
+            % 输出参数:
+            %   is_boundary - 是否为边界节点 (true/false)
+            %
+            % 说明:
+            %   检查指定节点是否为边界节点
 
             gridnum_x = Grid.gridnum_x;
             gridnum_y = Grid.gridnum_y;
@@ -290,7 +398,19 @@ classdef Boundary_Conditions
 
         %% # 获取边界节点索引
         function boundary_indices = get_boundary_indices(Grid)
-            % 获取所有边界节点的索引
+            % get_boundary_indices - 获取所有边界节点的索引
+            %
+            % 语法:
+            %   boundary_indices = Boundary_Conditions.get_boundary_indices(Grid)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %
+            % 输出参数:
+            %   boundary_indices - 边界节点索引数组
+            %
+            % 说明:
+            %   获取所有边界节点的索引
 
             gridnum_x = Grid.gridnum_x;
             gridnum_y = Grid.gridnum_y;

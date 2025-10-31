@@ -13,11 +13,19 @@ classdef Solver_Factory
     methods (Static)
         %% # 创建求解器方法
         function solver_func = create_solver(solver_type)
-            % 根据求解器类型创建对应的求解器函数句柄
-            % 输入:
+            % create_solver - 根据求解器类型创建对应的求解器函数句柄
+            %
+            % 语法:
+            %   solver_func = Solver_Factory.create_solver(solver_type)
+            %
+            % 输入参数:
             %   solver_type - 求解器类型 ('explicit', 'implicit', 'usl', 'musl')
-            % 输出:
+            %
+            % 输出参数:
             %   solver_func - 求解器函数句柄
+            %
+            % 说明:
+            %   根据求解器类型创建对应的求解器函数句柄
 
             switch solver_type
                 case Solver_Factory.EXPLICIT
@@ -35,6 +43,13 @@ classdef Solver_Factory
 
         %% # 获取支持的求解器类型列表
         function types = get_supported_types()
+            % get_supported_types - 获取支持的求解器类型列表
+            %
+            % 语法:
+            %   types = Solver_Factory.get_supported_types()
+            %
+            % 输出参数:
+            %   types - 支持的求解器类型列表
             types = {
                 Solver_Factory.EXPLICIT, ...
                 Solver_Factory.MUSL, ...
@@ -44,7 +59,16 @@ classdef Solver_Factory
 
         %% # 获取求解器信息
         function info = get_solver_info(solver_type)
-            % 获取指定求解器的详细信息
+            % get_solver_info - 获取指定求解器的详细信息
+            %
+            % 语法:
+            %   info = Solver_Factory.get_solver_info(solver_type)
+            %
+            % 输入参数:
+            %   solver_type - 求解器类型
+            %
+            % 输出参数:
+            %   info - 求解器信息结构体
             switch solver_type
                 case Solver_Factory.EXPLICIT
                     info = struct();
@@ -81,13 +105,26 @@ classdef Solver_Factory
 
         %% # 验证求解器类型
         function is_valid = validate_solver_type(solver_type)
-            % 验证求解器类型是否有效
+            % validate_solver_type - 验证求解器类型是否有效
+            %
+            % 语法:
+            %   is_valid = Solver_Factory.validate_solver_type(solver_type)
+            %
+            % 输入参数:
+            %   solver_type - 求解器类型
+            %
+            % 输出参数:
+            %   is_valid - 是否有效 (true/false)
             types = Solver_Factory.get_supported_types();
             is_valid = any(strcmp(solver_type, types));
         end
 
         %% # 显示所有支持的求解器信息
         function display_all_solvers()
+            % display_all_solvers - 显示所有支持的求解器信息
+            %
+            % 语法:
+            %   Solver_Factory.display_all_solvers()
             fprintf('\n=== 支持的求解器类型 ===\n');
             types = Solver_Factory.get_supported_types();
             for i = 1:length(types)
@@ -102,7 +139,10 @@ classdef Solver_Factory
 
         %% # 求解器性能对比
         function compare_solvers()
-            % 求解器性能对比（概念性）
+            % compare_solvers - 求解器性能对比（概念性）
+            %
+            % 语法:
+            %   Solver_Factory.compare_solvers()
             fprintf('\n=== 求解器性能对比 ===\n');
             types = Solver_Factory.get_supported_types();
             for i = 1:length(types)

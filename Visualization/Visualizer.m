@@ -3,7 +3,21 @@ classdef Visualizer
     methods (Static)
         %% # 显示初始状态
         function [h_fig, h_ax] = show_initial_state(Grid, Particle)
-            % 显示初始状态 - 与MPM_2D保持一致，使用统一配置
+            % show_initial_state - 显示初始状态
+            %
+            % 语法:
+            %   [h_fig, h_ax] = Visualizer.show_initial_state(Grid, Particle)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %
+            % 输出参数:
+            %   h_fig - figure句柄
+            %   h_ax - axes句柄
+            %
+            % 说明:
+            %   显示网格、边界条件和质点的初始状态
             [h_fig, h_ax] = PlotConfig.create_figure();
             Grid.show_grid();
             Grid.show_boundary();
@@ -18,8 +32,23 @@ classdef Visualizer
 
         %% # 显示最终状态
         function [h_fig, h_ax] = show_final_state(Grid, Particle, field_name)
-            % 显示最终状态 - 使用统一配置
-            % field_name: 要显示的物理量名称（可选，默认为'stress_xx'）
+            % show_final_state - 显示最终状态
+            %
+            % 语法:
+            %   [h_fig, h_ax] = Visualizer.show_final_state(Grid, Particle)
+            %   [h_fig, h_ax] = Visualizer.show_final_state(Grid, Particle, field_name)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %   field_name - 要显示的物理量名称 (可选，默认为'stress_xx')
+            %
+            % 输出参数:
+            %   h_fig - figure句柄
+            %   h_ax - axes句柄
+            %
+            % 说明:
+            %   显示模拟结束时的状态，支持多种物理量显示
 
             if nargin < 3
                 field_name = 'stress_xx'; % 默认显示x方向应力
@@ -68,6 +97,17 @@ classdef Visualizer
 
         %% # 绘制指定时间步云图
         function plot_timestep_cloud(step, field_name, Grid, output_dir)
+            % plot_timestep_cloud - 绘制指定时间步云图
+            %
+            % 语法:
+            %   Visualizer.plot_timestep_cloud(step, field_name, Grid)
+            %   Visualizer.plot_timestep_cloud(step, field_name, Grid, output_dir)
+            %
+            % 输入参数:
+            %   step - 时间步数
+            %   field_name - 物理量名称
+            %   Grid - Grid_2D对象
+            %   output_dir - 输出目录 (可选，默认为'./output')
             if nargin < 4
                 output_dir = './output';
             end
@@ -129,6 +169,18 @@ classdef Visualizer
 
         %% # 生成动画
         function generate_animation(field_name, Grid, output_dir, fps)
+            % generate_animation - 生成动画
+            %
+            % 语法:
+            %   Visualizer.generate_animation(field_name, Grid)
+            %   Visualizer.generate_animation(field_name, Grid, output_dir)
+            %   Visualizer.generate_animation(field_name, Grid, output_dir, fps)
+            %
+            % 输入参数:
+            %   field_name - 物理量名称
+            %   Grid - Grid_2D对象
+            %   output_dir - 输出目录 (可选，默认为'./output')
+            %   fps - 帧率 (可选，默认为10)
             if nargin < 3
                 output_dir = './output';
             end
@@ -217,6 +269,19 @@ classdef Visualizer
 
         %% # 计算力-位移曲线
         function [force_displacement] = calculate_force_displacement(Grid, Particle, output_dir)
+            % calculate_force_displacement - 计算力-位移曲线
+            %
+            % 语法:
+            %   force_displacement = Visualizer.calculate_force_displacement(Grid, Particle)
+            %   force_displacement = Visualizer.calculate_force_displacement(Grid, Particle, output_dir)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %   output_dir - 输出目录 (可选，默认为'./output')
+            %
+            % 输出参数:
+            %   force_displacement - 力-位移数据 [时间, 位移, 反力]
             if nargin < 3
                 output_dir = './output';
             end
@@ -328,6 +393,16 @@ classdef Visualizer
 
         %% # 绘制力-位移曲线
         function plot_force_displacement(Grid, Particle, output_dir)
+            % plot_force_displacement - 绘制力-位移曲线
+            %
+            % 语法:
+            %   Visualizer.plot_force_displacement(Grid, Particle)
+            %   Visualizer.plot_force_displacement(Grid, Particle, output_dir)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %   output_dir - 输出目录 (可选，默认为'./output')
             if nargin < 3
                 output_dir = './output';
             end
@@ -362,12 +437,23 @@ classdef Visualizer
 
         %% # 更新实时动画
         function update_realtime_animation(Grid, Particle, title_text, h_fig, h_ax, particle_region)
-            % 更新实时动画显示 - 使用与初始化相同的配置
-            % Grid: 网格对象
-            % Particle: 质点对象
-            % h_fig: figure句柄
-            % h_ax: axes句柄
-            % particle_region: 初始质点区域 [xmin, xmax, ymin, ymax]（用于绘制初始构型虚线）
+            % update_realtime_animation - 更新实时动画显示
+            %
+            % 语法:
+            %   Visualizer.update_realtime_animation(Grid, Particle, title_text)
+            %   Visualizer.update_realtime_animation(Grid, Particle, title_text, h_fig, h_ax)
+            %   Visualizer.update_realtime_animation(Grid, Particle, title_text, h_fig, h_ax, particle_region)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %   title_text - 标题文本
+            %   h_fig - figure句柄 (可选)
+            %   h_ax - axes句柄 (可选)
+            %   particle_region - 初始质点区域 [xmin, xmax, ymin, ymax] (可选，用于绘制初始构型虚线)
+            %
+            % 说明:
+            %   更新实时动画显示，使用与初始化相同的配置
             if nargin < 4
                 h_fig = gcf;
             end

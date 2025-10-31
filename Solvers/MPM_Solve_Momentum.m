@@ -1,12 +1,20 @@
 function [Grid, Particle] = MPM_Solve_Momentum(Grid, Particle, dtime)
-%% # 动量方程求解函数 - 参考代码格式
-% 输入:
-%   Grid: 网格对象
-%   Particle: 质点对象
-%   dtime: 时间步长
-% 输出:
-%   Grid: 更新后的网格对象
-%   Particle: 更新后的质点对象
+% MPM_Solve_Momentum - 动量方程求解函数
+%
+% 语法:
+%   [Grid, Particle] = MPM_Solve_Momentum(Grid, Particle, dtime)
+%
+% 输入参数:
+%   Grid - Grid_2D对象
+%   Particle - Particle_2D对象
+%   dtime - 时间步长
+%
+% 输出参数:
+%   Grid - 更新后的Grid_2D对象
+%   Particle - 更新后的Particle_2D对象
+%
+% 说明:
+%   求解MPM动量方程，包括阻尼力计算和速度更新
 
 % 获取阻尼系数
 damping = Grid.damping_coefficient;

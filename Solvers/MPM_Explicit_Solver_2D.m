@@ -1,14 +1,23 @@
 function [Grid, Particle, solver] = MPM_Explicit_Solver_2D(Grid, Particle, solver, mapping_type)
-%% # MPM显式求解器
-% 输入:
-%   Grid: 网格对象
-%   Particle: 质点对象
-%   solver: 求解器对象
-%   mapping_type: 映射策略类型 ('standard', 'apic') [可选]
-% 输出:
-%   Grid: 更新后的网格对象
-%   Particle: 更新后的质点对象
-%   solver: 更新后的求解器对象
+% MPM_Explicit_Solver_2D - MPM显式求解器
+%
+% 语法:
+%   [Grid, Particle, solver] = MPM_Explicit_Solver_2D(Grid, Particle, solver)
+%   [Grid, Particle, solver] = MPM_Explicit_Solver_2D(Grid, Particle, solver, mapping_type)
+%
+% 输入参数:
+%   Grid - Grid_2D对象
+%   Particle - Particle_2D对象
+%   solver - MPM_Simulation对象
+%   mapping_type - 映射策略类型 ('standard', 'apic') (可选)
+%
+% 输出参数:
+%   Grid - 更新后的Grid_2D对象
+%   Particle - 更新后的Particle_2D对象
+%   solver - 更新后的MPM_Simulation对象
+%
+% 说明:
+%   执行MPM显式求解器单步计算，包括P2G映射、边界条件、动量求解、G2P映射和本构模型计算
 
 % 设置默认映射类型
 if nargin < 4

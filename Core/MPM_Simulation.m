@@ -30,12 +30,21 @@ classdef MPM_Simulation
     methods
         %% # 构造函数
         function obj = MPM_Simulation(varargin)
-            % 构造函数 - 支持多种参数输入方式
-            % 用法:
-            %   simulation = MPM_Simulation()                    % 使用默认参数
-            %   simulation = MPM_Simulation(dtime)               % 指定时间步长
-            %   simulation = MPM_Simulation(dtime, gravity)      % 指定时间步长和重力
-            %   simulation = MPM_Simulation(dtime, gravity, solver_type) % 完整参数
+            % MPM_Simulation - MPM模拟控制器构造函数
+            %
+            % 语法:
+            %   simulation = MPM_Simulation()
+            %   simulation = MPM_Simulation(dtime)
+            %   simulation = MPM_Simulation(dtime, gravity)
+            %   simulation = MPM_Simulation(dtime, gravity, solver_type)
+            %
+            % 输入参数:
+            %   dtime - 时间步长 (可选)
+            %   gravity - 重力加速度向量 [gx, gy] (可选)
+            %   solver_type - 求解器类型 (可选)
+            %
+            % 输出参数:
+            %   simulation - MPM_Simulation对象
 
             % 解析输入参数
             if nargin >= 1
@@ -59,7 +68,13 @@ classdef MPM_Simulation
 
         %% # 初始化性能统计方法
         function obj = initialize_performance_stats(obj)
-            % 初始化性能统计结构体
+            % initialize_performance_stats - 初始化性能统计结构体
+            %
+            % 语法:
+            %   obj = obj.initialize_performance_stats()
+            %
+            % 输出参数:
+            %   obj - 更新后的MPM_Simulation对象
             obj.performance_stats.P2G = 0;           % P2G映射时间
             obj.performance_stats.G2P = 0;           % G2P映射时间
             obj.performance_stats.Boundary = 0;      % 边界条件时间
@@ -71,8 +86,25 @@ classdef MPM_Simulation
 
         %% # 设置求解器参数方法
         function obj = set_solver_parameters(obj, varargin)
-            % 设置求解器参数
-            % 用法: set_solver_parameters('dtime', 1e-4, 'gravity', [0,-9.8])
+            % set_solver_parameters - 设置求解器参数
+            %
+            % 语法:
+            %   obj = obj.set_solver_parameters('dtime', 1e-4, 'gravity', [0,-9.8])
+            %
+            % 输入参数:
+            %   varargin - 参数名值对，支持的参数包括:
+            %       'dtime' - 时间步长
+            %       'gravity' - 重力加速度向量 [gx, gy]
+            %       'solver_type' - 求解器类型
+            %       'boundary_type' - 边界类型
+            %       'constitutive_model' - 本构模型类型
+            %       'shape_function_type' - 形函数类型
+            %       'mapping_type' - 映射策略类型
+            %       'enable_CFL' - CFL条件开关
+            %       'CFL_number' - CFL数
+            %
+            % 输出参数:
+            %   obj - 更新后的MPM_Simulation对象
 
             for i = 1:2:length(varargin)
                 param_name = varargin{i};
@@ -105,15 +137,23 @@ classdef MPM_Simulation
     
         %% # CFL条件计算方法
         function [cfl_dtime, max_velocity, wave_speed] = compute_CFL_condition(obj, Grid, Particle)
-            % CFL条件计算: Δt = C_r * h / max(c, ‖ẋ‖)
-            % c = √((K + 4/3 G) / ρ)
-            % 输入:
-            %   Grid: 网格对象
-            %   Particle: 质点对象
-            % 输出:
-            %   cfl_dtime: CFL条件计算的时间步长
-            %   max_velocity: 最大质点速度
-            %   wave_speed: 材料波速
+            % compute_CFL_condition - CFL条件计算
+            %
+            % 语法:
+            %   [cfl_dtime, max_velocity, wave_speed] = obj.compute_CFL_condition(Grid, Particle)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %
+            % 输出参数:
+            %   cfl_dtime - CFL条件计算的时间步长
+            %   max_velocity - 最大质点速度
+            %   wave_speed - 材料波速
+            %
+            % 说明:
+            %   CFL条件公式: Δt = C_r * h / max(c, ‖ẋ‖)
+            %   材料波速公式: c = √((K + 4/3 G) / ρ)
 
             % 获取网格尺寸 (取最小网格尺寸)
             h = min(Grid.grid_size);
@@ -158,7 +198,22 @@ classdef MPM_Simulation
 
         %% # 检查求解器状态方法
         function status = check_solver_status(obj)
-            % 检查求解器状态并返回状态结构体
+            % check_solver_status - 检查求解器状态并返回状态结构体
+            %
+            % 语法:
+            %   status = obj.check_solver_status()
+            %
+            % 输出参数:
+            %   status - 求解器状态结构体，包含以下字段:
+            %       dtime - 时间步长
+            %       total_time - 总时间
+            %       current_step - 当前步数
+            %       is_initialized - 是否已初始化
+            %       solver_type - 求解器类型
+            %       boundary_type - 边界类型
+            %       constitutive_model - 本构模型类型
+            %       shape_function_type - 形函数类型
+            %       mapping_type - 映射策略类型
             status.dtime = obj.dtime;
             status.total_time = obj.total_time;
             status.current_step = obj.current_step;
@@ -174,7 +229,13 @@ classdef MPM_Simulation
 
         %% # 显示求解器信息方法
         function display_solver_info(obj)
-            % 显示求解器详细信息
+            % display_solver_info - 显示求解器详细信息
+            %
+            % 语法:
+            %   obj.display_solver_info()
+            %
+            % 说明:
+            %   显示当前求解器的所有配置参数和状态信息
             fprintf('\n=== MPM求解器信息 ===\n');
             fprintf('时间步长: %.2e s\n', obj.dtime);
             fprintf('总时间: %.4f s\n', obj.total_time);
@@ -191,21 +252,36 @@ classdef MPM_Simulation
 
         %% # 主求解器循环方法 - 基于总时间控制
         function [obj, Grid, Particle] = solve(obj, Grid, Particle, varargin)
-            % 主求解器循环 - 使用求解器工厂选择求解器
-            % 用法:
-            %   solve(Grid, Particle)                    % 使用target_total_time
-            %   solve(Grid, Particle, total_time)        % 指定总时间
-            %   solve(Grid, Particle, config)            % 使用配置结构体
+            % solve - 主求解器循环，使用求解器工厂选择求解器
             %
-            % 配置结构体字段:
-            %   total_time: 总模拟时间
-            %   save_interval: 保存间隔 (默认: 1000)
-            %   progress_interval: 进度输出间隔 (默认: 100)
-            %   plot_interval: 云图更新间隔 (默认: 500)
-            %   enable_realtime_animation: 启用实时动画 (默认: false)
-            %   h_fig: figure句柄 (默认: [])
-            %   h_ax: axes句柄 (默认: [])
-            %   output_dir: 输出目录 (默认: './output')
+            % 语法:
+            %   [obj, Grid, Particle] = obj.solve(Grid, Particle)
+            %   [obj, Grid, Particle] = obj.solve(Grid, Particle, total_time)
+            %   [obj, Grid, Particle] = obj.solve(Grid, Particle, config)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %   varargin - 可选参数，可以是:
+            %       total_time - 总模拟时间
+            %       config - 配置结构体
+            %
+            % 输出参数:
+            %   obj - 更新后的MPM_Simulation对象
+            %   Grid - 更新后的Grid_2D对象
+            %   Particle - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   配置结构体字段:
+            %       total_time: 总模拟时间
+            %       save_interval: 保存间隔 (默认: 1000)
+            %       progress_interval: 进度输出间隔 (默认: 100)
+            %       plot_interval: 云图更新间隔 (默认: 500)
+            %       enable_realtime_animation: 启用实时动画 (默认: false)
+            %       h_fig: figure句柄 (默认: [])
+            %       h_ax: axes句柄 (默认: [])
+            %       output_dir: 输出目录 (默认: './output')
+            %       particle_region: 质点区域 (默认: [])
 
             % 解析输入参数
             if nargin == 3
@@ -347,6 +423,14 @@ classdef MPM_Simulation
 
         %% # 显示性能报告方法
         function display_performance_report(obj)
+            % display_performance_report - 显示性能统计报告
+            %
+            % 语法:
+            %   obj.display_performance_report()
+            %
+            % 说明:
+            %   显示模拟过程中的各项性能统计信息，包括总计算时间、平均每步时间、
+            %   各模块计算时间等
             fprintf('\n=== MPM模拟控制器性能报告 ===\n');
             fprintf('总计算时间: %.4f s\n', obj.performance_stats.Total);
             fprintf('总步数: %d\n', obj.performance_stats.Steps);
@@ -360,7 +444,19 @@ classdef MPM_Simulation
 
         %% # 设置默认配置方法
         function config = set_default_config(obj, config)
-            % 设置默认配置值
+            % set_default_config - 设置默认配置值
+            %
+            % 语法:
+            %   config = obj.set_default_config(config)
+            %
+            % 输入参数:
+            %   config - 配置结构体
+            %
+            % 输出参数:
+            %   config - 更新后的配置结构体
+            %
+            % 说明:
+            %   为配置结构体中的缺失字段设置默认值
             if ~isfield(config, 'total_time')
                 config.total_time = obj.target_total_time;
             end
@@ -392,7 +488,16 @@ classdef MPM_Simulation
 
         %% # 重置求解器方法
         function obj = reset_solver(obj)
-            % 重置求解器状态
+            % reset_solver - 重置求解器状态
+            %
+            % 语法:
+            %   obj = obj.reset_solver()
+            %
+            % 输出参数:
+            %   obj - 重置后的MPM_Simulation对象
+            %
+            % 说明:
+            %   重置求解器的时间、步数、初始化状态和性能统计信息
             obj.total_time = 0.0;
             obj.current_step = 0;
             obj.is_initialized = false;

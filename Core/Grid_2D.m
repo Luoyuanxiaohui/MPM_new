@@ -36,10 +36,21 @@ classdef Grid_2D
     methods
         %% # 构造函数
         function obj = Grid_2D(grid_size, grid_limits)
-            % 独立构造函数 - 基于网格尺寸和区域
-            % 输入:
-            %   grid_size: [dx, dy] 网格尺寸
-            %   grid_limits: [xmin, xmax, ymin, ymax] 网格区域
+            % Grid_2D - 二维网格类构造函数
+            %
+            % 语法:
+            %   grid = Grid_2D()
+            %   grid = Grid_2D(grid_size, grid_limits)
+            %
+            % 输入参数:
+            %   grid_size - 网格尺寸 [dx, dy] (可选)
+            %   grid_limits - 网格区域 [xmin, xmax, ymin, ymax] (可选)
+            %
+            % 输出参数:
+            %   grid - Grid_2D对象
+            %
+            % 说明:
+            %   创建二维网格对象，初始化网格几何和物理量
 
             if nargin == 0
                 % 默认参数
@@ -60,7 +71,16 @@ classdef Grid_2D
 
         %% # 初始化网格方法
         function obj = initial_grid(obj)
-            % 初始化网格几何和物理量
+            % initial_grid - 初始化网格几何和物理量
+            %
+            % 语法:
+            %   obj = obj.initial_grid()
+            %
+            % 输出参数:
+            %   obj - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   计算网格节点坐标，初始化所有物理量数组
 
             % 计算网格数量
             obj.gridnum_x = floor((obj.grid_limits(2)-obj.grid_limits(1))/obj.grid_size(1));
@@ -96,7 +116,16 @@ classdef Grid_2D
 
         %% # 显示网格方法
         function h = show_grid(obj)
-            % 显示网格 - 使用统一配置
+            % show_grid - 显示网格
+            %
+            % 语法:
+            %   h = obj.show_grid()
+            %
+            % 输出参数:
+            %   h - 图形句柄
+            %
+            % 说明:
+            %   使用统一配置显示网格线
 
             hold on;
             xmin = obj.grid_limits(1);
@@ -132,7 +161,13 @@ classdef Grid_2D
 
         %% # 显示边界条件方法
         function show_boundary(obj)
-            % 显示边界条件 - 使用统一配置
+            % show_boundary - 显示边界条件
+            %
+            % 语法:
+            %   obj.show_boundary()
+            %
+            % 说明:
+            %   使用统一配置显示边界条件标记
             hold on;
 
             % 使用统一配置的边界标记参数
@@ -228,7 +263,16 @@ classdef Grid_2D
 
         %% # 重置网格质量、动量和力方法
         function obj = reset_grid_mass_momentum_force(obj)
-            % 重置网格节点的质量、动量和力
+            % reset_grid_mass_momentum_force - 重置网格节点的质量、动量和力
+            %
+            % 语法:
+            %   obj = obj.reset_grid_mass_momentum_force()
+            %
+            % 输出参数:
+            %   obj - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   将网格节点的质量、速度、加速度、动量、力等物理量重置为零
             obj.grid_mass(:) = 0;
             obj.grid_velocity(:) = 0;
             obj.grid_acceleration(:) = 0;
@@ -243,8 +287,19 @@ classdef Grid_2D
         end
 
         function obj = set_damping(obj, damping_value)
-            % 设置人工阻尼系数
-            % 输入: damping_value - 阻尼系数 (0.0-1.0)
+            % set_damping - 设置人工阻尼系数
+            %
+            % 语法:
+            %   obj = obj.set_damping(damping_value)
+            %
+            % 输入参数:
+            %   damping_value - 阻尼系数 (0.0-1.0)
+            %
+            % 输出参数:
+            %   obj - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   设置网格的人工阻尼系数，用于数值稳定性
             if damping_value < 0 || damping_value > 1
                 error('阻尼系数必须在0.0到1.0之间');
             end

@@ -4,7 +4,26 @@ classdef Standard_Mapping
     methods
         %% # P2G映射方法
         function [Grid, performance_time] = particle_to_grid(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, gravity, dtime)
-            % 实现标准P2G映射
+            % particle_to_grid - 实现标准P2G映射
+            %
+            % 语法:
+            %   [Grid, performance_time] = obj.particle_to_grid(Grid, Particle, weight_table, weight_gradient_table, base_all, gravity, dtime)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %   weight_table - 形函数权重表
+            %   weight_gradient_table - 形函数梯度表
+            %   base_all - 所有质点的基节点索引
+            %   gravity - 重力加速度向量
+            %   dtime - 时间步长
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %   performance_time - 计算时间
+            %
+            % 说明:
+            %   实现质点到网格的映射，包括质量、速度、加速度、力等物理量的映射
             tic;
 
             % 重置网格节点质量、动量和力
@@ -125,7 +144,25 @@ classdef Standard_Mapping
         
         %% # G2P映射方法
         function [Particle, performance_time] = grid_to_particle(obj, Grid, Particle, weight_table, base_all, Xp_all, dtime)
-            % 实现标准G2P映射
+            % grid_to_particle - 实现标准G2P映射
+            %
+            % 语法:
+            %   [Particle, performance_time] = obj.grid_to_particle(Grid, Particle, weight_table, base_all, Xp_all, dtime)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   Particle - Particle_2D对象
+            %   weight_table - 形函数权重表
+            %   base_all - 所有质点的基节点索引
+            %   Xp_all - 所有质点的相对坐标
+            %   dtime - 时间步长
+            %
+            % 输出参数:
+            %   Particle - 更新后的Particle_2D对象
+            %   performance_time - 计算时间
+            %
+            % 说明:
+            %   实现网格到质点的映射，包括速度、加速度、位移增量等物理量的映射
             tic;
 
             particles_num = Particle.particles_num;

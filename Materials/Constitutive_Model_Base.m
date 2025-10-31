@@ -16,7 +16,16 @@ classdef Constitutive_Model_Base < handle
     methods
         %% # 验证材料参数
         function validate_parameters(obj, material_params)
-            % 验证材料参数是否完整
+            % validate_parameters - 验证材料参数是否完整
+            %
+            % 语法:
+            %   obj.validate_parameters(material_params)
+            %
+            % 输入参数:
+            %   material_params - 材料参数数组
+            %
+            % 说明:
+            %   验证材料参数是否满足本构模型的要求
             required_params = obj.get_parameter_descriptions();
             if length(material_params) < length(required_params)
                 error('材料参数不足。需要参数: %s', strjoin(required_params, ', '));
@@ -25,6 +34,13 @@ classdef Constitutive_Model_Base < handle
         
         %% # 获取模型信息
         function info = get_model_info(obj)
+            % get_model_info - 获取模型信息
+            %
+            % 语法:
+            %   info = obj.get_model_info()
+            %
+            % 输出参数:
+            %   info - 模型信息结构体
             info = struct(...
                 'name', obj.model_name, ...
                 'type', obj.model_type ...

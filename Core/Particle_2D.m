@@ -27,10 +27,22 @@ classdef Particle_2D
     methods
         %% # 构造函数
         function obj = Particle_2D(particle_coords, material_parameters)
-            % 独立构造函数 - 基于质点坐标和材料参数
-            % 输入:
-            %   particle_coords: [N x 2] 质点坐标数组
-            %   material_parameters: Material_Parameters对象或数组
+            % Particle_2D - 二维质点类构造函数
+            %
+            % 语法:
+            %   particle = Particle_2D()
+            %   particle = Particle_2D(particle_coords)
+            %   particle = Particle_2D(particle_coords, material_parameters)
+            %
+            % 输入参数:
+            %   particle_coords - 质点坐标数组 [N x 2] (可选)
+            %   material_parameters - Material_Parameters对象或数组 (可选)
+            %
+            % 输出参数:
+            %   particle - Particle_2D对象
+            %
+            % 说明:
+            %   创建二维质点对象，初始化质点物理量
 
             if nargin == 0
                 % 默认创建空质点集
@@ -80,11 +92,21 @@ classdef Particle_2D
 
         %% # 生成质点方法
         function obj = generate_particles_in_region(obj, region, grid_size, particles_per_cell)
-            % 在指定区域内生成质点
-            % 输入:
-            %   region: [xmin, xmax, ymin, ymax] 质点区域
-            %   grid_size: [dx, dy] 网格尺寸
-            %   particles_per_cell: 每单元质点数
+            % generate_particles_in_region - 在指定区域内生成质点
+            %
+            % 语法:
+            %   obj = obj.generate_particles_in_region(region, grid_size, particles_per_cell)
+            %
+            % 输入参数:
+            %   region - 质点区域 [xmin, xmax, ymin, ymax]
+            %   grid_size - 网格尺寸 [dx, dy]
+            %   particles_per_cell - 每单元质点数 (1或4)
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   在指定区域内按照网格尺寸和每单元质点数生成质点
 
             switch particles_per_cell
                 case 1
@@ -119,9 +141,19 @@ classdef Particle_2D
 
         %% # 设置材料参数方法
         function obj = set_material_parameters(obj, material_parameters)
-            % 设置材料参数
-            % 输入:
-            %   material_parameters: Material_Parameters对象或数组
+            % set_material_parameters - 设置材料参数
+            %
+            % 语法:
+            %   obj = obj.set_material_parameters(material_parameters)
+            %
+            % 输入参数:
+            %   material_parameters - Material_Parameters对象或数组
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   设置质点材料参数，并计算质点质量和密度
 
             obj.material_parameters = material_parameters;
 
@@ -147,8 +179,20 @@ classdef Particle_2D
         %% # 可视化方法
         %% ## 显示质点方法
         function h = show_particles(obj, grid_limits)
-            % 显示质点 - 与MPM_2D保持一致，使用统一配置
-            % 输入: grid_limits - 网格范围 [xmin, xmax, ymin, ymax]
+            % show_particles - 显示质点
+            %
+            % 语法:
+            %   h = obj.show_particles()
+            %   h = obj.show_particles(grid_limits)
+            %
+            % 输入参数:
+            %   grid_limits - 网格范围 [xmin, xmax, ymin, ymax] (可选)
+            %
+            % 输出参数:
+            %   h - 图形句柄
+            %
+            % 说明:
+            %   使用统一配置显示质点位置
             hold on;
 
             % 使用统一配置的质点参数
@@ -173,8 +217,21 @@ classdef Particle_2D
 
         %% ## 显示质点值方法
         function h = show_value(obj, value, grid_limits)
-            % 显示质点云图 - 与MPM_2D保持一致，使用统一配置
-            % 输入: grid_limits - 网格范围 [xmin, xmax, ymin, ymax]
+            % show_value - 显示质点云图
+            %
+            % 语法:
+            %   h = obj.show_value(value)
+            %   h = obj.show_value(value, grid_limits)
+            %
+            % 输入参数:
+            %   value - 要显示的值数组
+            %   grid_limits - 网格范围 [xmin, xmax, ymin, ymax] (可选)
+            %
+            % 输出参数:
+            %   h - 图形句柄
+            %
+            % 说明:
+            %   使用统一配置显示质点云图，支持颜色映射
             hold on;
 
             % 使用统一配置的云图参数
@@ -207,7 +264,20 @@ classdef Particle_2D
 
         %% ## 显示质点值方法（使用Grid坐标轴范围）
         function h = show_value_with_grid(obj, value, grid_limits)
-            % 显示质点云图，使用Grid对象的坐标轴范围 - 与MPM_2D保持一致，使用统一配置
+            % show_value_with_grid - 显示质点云图（使用Grid坐标轴范围）
+            %
+            % 语法:
+            %   h = obj.show_value_with_grid(value, grid_limits)
+            %
+            % 输入参数:
+            %   value - 要显示的值数组
+            %   grid_limits - 网格范围 [xmin, xmax, ymin, ymax]
+            %
+            % 输出参数:
+            %   h - 图形句柄
+            %
+            % 说明:
+            %   使用Grid对象的固定坐标轴范围显示质点云图
             hold on;
 
             % 使用统一配置的云图参数
@@ -234,7 +304,16 @@ classdef Particle_2D
 
         %% # 更新质点应力方法
         function obj = update_stress(obj)
-            % 更新所有质点的应力 - 使用本构模型
+            % update_stress - 更新所有质点的应力
+            %
+            % 语法:
+            %   obj = obj.update_stress()
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   使用本构模型计算并更新所有质点的应力
             for p = 1:obj.particles_num
                 if ~isempty(obj.material_parameters)
                     if isa(obj.material_parameters, 'Material_Parameters')
