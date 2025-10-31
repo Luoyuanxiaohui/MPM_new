@@ -1,0 +1,337 @@
+classdef Boundary_Conditions
+    %% # 边界条件类 - 处理各种边界条件
+    methods (Static)
+        %% # 预计算边界节点索引方法
+        function Grid = precompute_boundary_indices(Grid, bound_thickness)
+            % 预计算边界节点索引
+            % 输入: bound_thickness - 边界厚度（网格单元数，默认3）
+            
+            if nargin < 2
+                bound_thickness = 3;  % 默认边界厚度
+            end
+            
+            Grid.boundary_node_indices = struct();
+            
+            % 左边界
+            left_indices = find(Grid.grid_nodes(:,1) <= Grid.grid_limits(1) + bound_thickness * Grid.grid_size(1));
+            Grid.boundary_node_indices.left = left_indices;
+            
+            % 右边界
+            right_indices = find(Grid.grid_nodes(:,1) >= Grid.grid_limits(2) - bound_thickness * Grid.grid_size(1));
+            Grid.boundary_node_indices.right = right_indices;
+            
+            % 下边界
+            bottom_indices = find(Grid.grid_nodes(:,2) <= Grid.grid_limits(3) + bound_thickness * Grid.grid_size(2));
+            Grid.boundary_node_indices.bottom = bottom_indices;
+            
+            % 上边界
+            top_indices = find(Grid.grid_nodes(:,2) >= Grid.grid_limits(4) - bound_thickness * Grid.grid_size(2));
+            Grid.boundary_node_indices.top = top_indices;
+            
+            fprintf('预计算边界节点完成: 左边界 %d 节点, 右边界 %d 节点, 下边界 %d 节点, 上边界 %d 节点\n', ...
+                length(left_indices), length(right_indices), length(bottom_indices), length(top_indices));
+        end
+
+        %% # 设置边界条件方法
+        function Grid = set_boundary(Grid, boundary_type, fixed_dof, values, boundary_coords)
+            % 设置边界条件
+            % 输入:
+            %   boundary_type: 'left', 'right', 'top', 'bottom'
+            %   fixed_dof: [fix_x, fix_y] 固定自由度
+            %   values: [vx_value, vy_value] 固定值
+            %   boundary_coords: [xmin, xmax, ymin, ymax] 边界应用区域
+
+            tolerance = Grid.grid_size(1) * 0.01;  % 减小容差，更精确地找到边界节点
+
+            switch boundary_type
+                case 'left'
+                    target_x = boundary_coords(1);
+                    nodes = find(abs(Grid.grid_nodes(:,1) - target_x) < tolerance & ...
+                        Grid.grid_nodes(:,2) >= boundary_coords(3) & ...
+                        Grid.grid_nodes(:,2) <= boundary_coords(4));
+
+                case 'right'
+                    target_x = boundary_coords(2);
+                    nodes = find(abs(Grid.grid_nodes(:,1) - target_x) < tolerance & ...
+                        Grid.grid_nodes(:,2) >= boundary_coords(3) & ...
+                        Grid.grid_nodes(:,2) <= boundary_coords(4));
+
+                case 'top'
+                    target_y = boundary_coords(4);
+                    nodes = find(abs(Grid.grid_nodes(:,2) - target_y) < tolerance & ...
+                        Grid.grid_nodes(:,1) >= boundary_coords(1) & ...
+                        Grid.grid_nodes(:,1) <= boundary_coords(2));
+
+                case 'bottom'
+                    target_y = boundary_coords(3);
+                    nodes = find(abs(Grid.grid_nodes(:,2) - target_y) < tolerance & ...
+                        Grid.grid_nodes(:,1) >= boundary_coords(1) & ...
+                        Grid.grid_nodes(:,1) <= boundary_coords(2));
+            end
+            
+            % 输出调试信息
+            fprintf('设置边界条件: %s, 找到 %d 个节点 (目标区域: [%.1f,%.1f,%.1f,%.1f])\n', ...
+                boundary_type, length(nodes), boundary_coords(1), boundary_coords(2), ...
+                boundary_coords(3), boundary_coords(4));
+
+            % 应用边界条件
+            if fixed_dof(1)
+                Grid.Fixed_Vx = [Grid.Fixed_Vx; nodes, values(1) * ones(length(nodes), 1)];
+            end
+
+            if fixed_dof(2)
+                Grid.Fixed_Vy = [Grid.Fixed_Vy; nodes, values(2) * ones(length(nodes), 1)];
+            end
+        end
+
+        %% # 应用边界条件方法
+        function Grid = apply_boundary_conditions(Grid, boundary_type)
+            % 应用边界条件到网格节点
+            % boundary_type: 'bounce' - 反弹边界, 'fixed' - 固定边界
+
+            % 首先应用Grid中设置的固定边界条件
+            Grid = Boundary_Conditions.apply_fixed_velocity_boundary(Grid);
+            
+            % 然后应用指定的边界类型
+            switch boundary_type
+                case 'bounce'
+                    Grid = Boundary_Conditions.apply_bounce_boundary(Grid);
+                case 'fixed'
+                    Grid = Boundary_Conditions.apply_fixed_boundary(Grid);
+                otherwise
+                    warning('未知边界类型: %s，使用默认反弹边界', boundary_type);
+                    Grid = Boundary_Conditions.apply_bounce_boundary(Grid);
+            end
+        end
+
+        %% # 应用反弹边界条件
+        function Grid = apply_bounce_boundary(Grid)
+            % 应用反弹边界条件 - 使用Grid预计算的边界节点索引
+
+            % 检查边界节点索引是否已计算
+            if isempty(Grid.boundary_node_indices) || ~isfield(Grid.boundary_node_indices, 'left')
+                % 如果没有预计算边界索引，使用传统方法
+                Grid = Boundary_Conditions.apply_bounce_boundary_legacy(Grid);
+                return;
+            end
+
+            % 使用预计算的边界节点索引应用反弹边界条件
+            % 左边界 - 防止向左运动
+            left_vel_negative = Grid.grid_velocity(Grid.boundary_node_indices.left, 1) < 0;
+            Grid.grid_velocity(Grid.boundary_node_indices.left(left_vel_negative), 1) = 0;
+            Grid.grid_momentum(Grid.boundary_node_indices.left(left_vel_negative), 1) = 0;
+
+            % 右边界 - 防止向右运动
+            right_vel_positive = Grid.grid_velocity(Grid.boundary_node_indices.right, 1) > 0;
+            Grid.grid_velocity(Grid.boundary_node_indices.right(right_vel_positive), 1) = 0;
+            Grid.grid_momentum(Grid.boundary_node_indices.right(right_vel_positive), 1) = 0;
+
+            % 下边界 - 防止向下运动
+            bottom_vel_negative = Grid.grid_velocity(Grid.boundary_node_indices.bottom, 2) < 0;
+            Grid.grid_velocity(Grid.boundary_node_indices.bottom(bottom_vel_negative), 2) = 0;
+            Grid.grid_momentum(Grid.boundary_node_indices.bottom(bottom_vel_negative), 2) = 0;
+
+            % 上边界 - 防止向上运动
+            top_vel_positive = Grid.grid_velocity(Grid.boundary_node_indices.top, 2) > 0;
+            Grid.grid_velocity(Grid.boundary_node_indices.top(top_vel_positive), 2) = 0;
+            Grid.grid_momentum(Grid.boundary_node_indices.top(top_vel_positive), 2) = 0;
+        end
+
+        %% # 传统反弹边界条件方法（兼容性）
+        function Grid = apply_bounce_boundary_legacy(Grid)
+            % 传统反弹边界条件方法 - 当预计算边界索引不可用时使用
+
+            % 获取网格参数
+            gridnum_x = Grid.gridnum_x;
+            gridnum_y = Grid.gridnum_y;
+            grid_node_num = Grid.grid_node_num;
+
+            % 处理左边界 (x = 0)
+            for j = 0:gridnum_y
+                node_idx = j + 1; % x=0, y=j
+                if node_idx <= grid_node_num
+                    if Grid.grid_velocity(node_idx, 1) < 0
+                        Grid.grid_velocity(node_idx, 1) = 0;
+                    end
+                end
+            end
+
+            % 处理右边界 (x = gridnum_x)
+            for j = 0:gridnum_y
+                node_idx = gridnum_x * (gridnum_y + 1) + j + 1;
+                if node_idx <= grid_node_num
+                    if Grid.grid_velocity(node_idx, 1) > 0
+                        Grid.grid_velocity(node_idx, 1) = 0;
+                    end
+                end
+            end
+
+            % 处理下边界 (y = 0)
+            for i = 0:gridnum_x
+                node_idx = i * (gridnum_y + 1) + 1;
+                if node_idx <= grid_node_num
+                    if Grid.grid_velocity(node_idx, 2) < 0
+                        Grid.grid_velocity(node_idx, 2) = 0;
+                    end
+                end
+            end
+
+            % 处理上边界 (y = gridnum_y)
+            for i = 0:gridnum_x
+                node_idx = i * (gridnum_y + 1) + gridnum_y + 1;
+                if node_idx <= grid_node_num
+                    if Grid.grid_velocity(node_idx, 2) > 0
+                        Grid.grid_velocity(node_idx, 2) = 0;
+                    end
+                end
+            end
+        end
+
+        %% # 应用固定边界条件
+        function Grid = apply_fixed_boundary(Grid)
+            % 应用固定边界条件 - 使用Grid预计算的边界节点索引
+
+            % 检查边界节点索引是否已计算
+            if isempty(Grid.boundary_node_indices) || ~isfield(Grid.boundary_node_indices, 'left')
+                % 如果没有预计算边界索引，使用传统方法
+                Grid = Boundary_Conditions.apply_fixed_boundary_legacy(Grid);
+                return;
+            end
+
+            % 使用预计算的边界节点索引应用固定边界条件
+            % 将所有边界节点的速度固定为零
+            all_boundary_nodes = unique([Grid.boundary_node_indices.left;
+                                        Grid.boundary_node_indices.right;
+                                        Grid.boundary_node_indices.bottom;
+                                        Grid.boundary_node_indices.top]);
+            
+            Grid.grid_velocity(all_boundary_nodes, :) = 0;
+            Grid.grid_momentum(all_boundary_nodes, :) = 0;
+        end
+
+        %% # 传统固定边界条件方法（兼容性）
+        function Grid = apply_fixed_boundary_legacy(Grid)
+            % 传统固定边界条件方法 - 当预计算边界索引不可用时使用
+
+            % 获取网格参数
+            gridnum_x = Grid.gridnum_x;
+            gridnum_y = Grid.gridnum_y;
+            grid_node_num = Grid.grid_node_num;
+
+            % 处理左边界 (x = 0)
+            for j = 0:gridnum_y
+                node_idx = j + 1; % x=0, y=j
+                if node_idx <= grid_node_num
+                    Grid.grid_velocity(node_idx, :) = [0, 0];
+                end
+            end
+
+            % 处理右边界 (x = gridnum_x)
+            for j = 0:gridnum_y
+                node_idx = gridnum_x * (gridnum_y + 1) + j + 1;
+                if node_idx <= grid_node_num
+                    Grid.grid_velocity(node_idx, :) = [0, 0];
+                end
+            end
+
+            % 处理下边界 (y = 0)
+            for i = 0:gridnum_x
+                node_idx = i * (gridnum_y + 1) + 1;
+                if node_idx <= grid_node_num
+                    Grid.grid_velocity(node_idx, :) = [0, 0];
+                end
+            end
+
+            % 处理上边界 (y = gridnum_y)
+            for i = 0:gridnum_x
+                node_idx = i * (gridnum_y + 1) + gridnum_y + 1;
+                if node_idx <= grid_node_num
+                    Grid.grid_velocity(node_idx, :) = [0, 0];
+                end
+            end
+        end
+        
+        %% # 应用固定速度边界条件
+        function Grid = apply_fixed_velocity_boundary(Grid)
+            % 应用Grid中设置的固定速度边界条件
+            
+            % 应用x方向固定边界
+            if ~isempty(Grid.Fixed_Vx)
+                fixed_x_nodes = Grid.Fixed_Vx(:, 1);
+                fixed_x_values = Grid.Fixed_Vx(:, 2);
+                Grid.grid_velocity(fixed_x_nodes, 1) = fixed_x_values;
+                Grid.grid_momentum(fixed_x_nodes, 1) = Grid.grid_mass(fixed_x_nodes) .* fixed_x_values;
+            end
+            
+            % 应用y方向固定边界
+            if ~isempty(Grid.Fixed_Vy)
+                fixed_y_nodes = Grid.Fixed_Vy(:, 1);
+                fixed_y_values = Grid.Fixed_Vy(:, 2);
+                Grid.grid_velocity(fixed_y_nodes, 2) = fixed_y_values;
+                Grid.grid_momentum(fixed_y_nodes, 2) = Grid.grid_mass(fixed_y_nodes) .* fixed_y_values;
+            end
+        end
+
+        %% # 检查边界节点
+        function is_boundary = is_boundary_node(Grid, node_idx)
+            % 检查节点是否为边界节点
+            % 返回: true - 边界节点, false - 内部节点
+
+            gridnum_x = Grid.gridnum_x;
+            gridnum_y = Grid.gridnum_y;
+
+            % 计算节点的x,y坐标
+            y = mod(node_idx - 1, gridnum_y + 1);
+            x = floor((node_idx - 1) / (gridnum_y + 1));
+
+            % 检查是否为边界节点
+            is_boundary = (x == 0) || (x == gridnum_x) || (y == 0) || (y == gridnum_y);
+        end
+
+        %% # 获取边界节点索引
+        function boundary_indices = get_boundary_indices(Grid)
+            % 获取所有边界节点的索引
+
+            gridnum_x = Grid.gridnum_x;
+            gridnum_y = Grid.gridnum_y;
+            grid_node_num = Grid.grid_node_num;
+
+            boundary_indices = [];
+
+            % 左边界 (x = 0)
+            for j = 0:gridnum_y
+                node_idx = j + 1;
+                if node_idx <= grid_node_num
+                    boundary_indices = [boundary_indices, node_idx];
+                end
+            end
+
+            % 右边界 (x = gridnum_x)
+            for j = 0:gridnum_y
+                node_idx = gridnum_x * (gridnum_y + 1) + j + 1;
+                if node_idx <= grid_node_num
+                    boundary_indices = [boundary_indices, node_idx];
+                end
+            end
+
+            % 下边界 (y = 0)
+            for i = 1:gridnum_x-1
+                node_idx = i * (gridnum_y + 1) + 1;
+                if node_idx <= grid_node_num
+                    boundary_indices = [boundary_indices, node_idx];
+                end
+            end
+
+            % 上边界 (y = gridnum_y)
+            for i = 1:gridnum_x-1
+                node_idx = i * (gridnum_y + 1) + gridnum_y + 1;
+                if node_idx <= grid_node_num
+                    boundary_indices = [boundary_indices, node_idx];
+                end
+            end
+
+            % 去重并排序
+            boundary_indices = unique(boundary_indices);
+        end
+    end
+end

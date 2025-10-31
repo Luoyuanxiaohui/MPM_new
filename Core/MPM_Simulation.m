@@ -1,0 +1,327 @@
+classdef MPM_Simulation
+    %% # MPM模拟控制器类 - 主控制器，专注于模拟流程管理
+    % 这个类负责管理整个模拟流程
+    
+    properties (SetAccess = public, GetAccess = public)
+        % 时间控制参数
+        dtime = 1e-4;           % 时间步长
+        total_time = 0.0;       % 当前时间
+        target_total_time = 5.0; % 目标总时间
+        gravity = [0.0, -9.8];  % 重力加速度
+
+        % 性能统计
+        performance_stats = struct(); % 性能统计信息
+
+        % 求解器配置
+        solver_type = 'explicit';     % 求解器类型
+        boundary_type = 'bounce';     % 边界类型
+        constitutive_model = 'elastic'; % 本构模型类型
+        shape_function_type = 'bspline_quadratic'; % 形函数类型
+
+        mapping_type = 'standard';    % 映射策略类型
+
+        % 求解器状态
+        current_step = 0;           % 当前步数
+        is_initialized = false;     % 是否已初始化
+    end
+
+    methods
+        %% # 构造函数
+        function obj = MPM_Simulation(varargin)
+            % 构造函数 - 支持多种参数输入方式
+            % 用法:
+            %   simulation = MPM_Simulation()                    % 使用默认参数
+            %   simulation = MPM_Simulation(dtime)               % 指定时间步长
+            %   simulation = MPM_Simulation(dtime, gravity)      % 指定时间步长和重力
+            %   simulation = MPM_Simulation(dtime, gravity, solver_type) % 完整参数
+
+            % 解析输入参数
+            if nargin >= 1
+                obj.dtime = varargin{1};
+            end
+            if nargin >= 2
+                obj.gravity = varargin{2};
+            end
+            if nargin >= 3
+                obj.solver_type = varargin{3};
+            end
+
+            % 初始化性能统计
+            obj = obj.initialize_performance_stats();
+
+            fprintf('MPM模拟控制器已创建:\n');
+            fprintf('  时间步长: %.2e s\n', obj.dtime);
+            fprintf('  重力: [%.1f, %.1f] m/s²\n', obj.gravity(1), obj.gravity(2));
+            fprintf('  求解器类型: %s\n', obj.solver_type);
+        end
+
+        %% # 初始化性能统计方法
+        function obj = initialize_performance_stats(obj)
+            % 初始化性能统计结构体
+            obj.performance_stats.P2G = 0;           % P2G映射时间
+            obj.performance_stats.G2P = 0;           % G2P映射时间
+            obj.performance_stats.Boundary = 0;      % 边界条件时间
+            obj.performance_stats.Constitutive = 0;  % 本构模型时间
+            obj.performance_stats.ShapeFunction = 0; % 形函数计算时间
+            obj.performance_stats.Total = 0;         % 总计算时间
+            obj.performance_stats.Steps = 0;         % 总步数
+        end
+
+        %% # 设置求解器参数方法
+        function obj = set_solver_parameters(obj, varargin)
+            % 设置求解器参数
+            % 用法: set_solver_parameters('dtime', 1e-4, 'gravity', [0,-9.8])
+
+            for i = 1:2:length(varargin)
+                param_name = varargin{i};
+                param_value = varargin{i+1};
+
+                switch param_name
+                    case 'dtime'
+                        obj.dtime = param_value;
+                    case 'gravity'
+                        obj.gravity = param_value;
+                    case 'solver_type'
+                        obj.solver_type = param_value;
+                    case 'boundary_type'
+                        obj.boundary_type = param_value;
+                    case 'constitutive_model'
+                        obj.constitutive_model = param_value;
+                    case 'shape_function_type'
+                        obj.shape_function_type = param_value;
+                        case 'mapping_type'
+    obj.mapping_type = param_value;
+                    otherwise
+                        warning('未知参数: %s', param_name);
+                end
+            end
+        end
+
+        %% # 检查求解器状态方法
+        function status = check_solver_status(obj)
+            % 检查求解器状态并返回状态结构体
+            status.dtime = obj.dtime;
+            status.total_time = obj.total_time;
+            status.current_step = obj.current_step;
+            status.is_initialized = obj.is_initialized;
+            status.solver_type = obj.solver_type;
+            status.boundary_type = obj.boundary_type;
+            status.constitutive_model = obj.constitutive_model;
+            status.shape_function_type = obj.shape_function_type;
+
+            status.mapping_type = obj.mapping_type;
+
+        end
+
+        %% # 显示求解器信息方法
+        function display_solver_info(obj)
+            % 显示求解器详细信息
+            fprintf('\n=== MPM求解器信息 ===\n');
+            fprintf('时间步长: %.2e s\n', obj.dtime);
+            fprintf('总时间: %.4f s\n', obj.total_time);
+            fprintf('当前步数: %d\n', obj.current_step);
+            fprintf('求解器类型: %s\n', obj.solver_type);
+            fprintf('映射策略类型: %s\n', obj.mapping_type);
+
+            fprintf('边界类型: %s\n', obj.boundary_type);
+            fprintf('本构模型: %s\n', obj.constitutive_model);
+            fprintf('形函数类型: %s\n', obj.shape_function_type);
+            fprintf('是否已初始化: %s\n', mat2str(obj.is_initialized));
+            fprintf('重力: [%.1f, %.1f] m/s²\n', obj.gravity(1), obj.gravity(2));
+        end
+
+        %% # 主求解器循环方法 - 基于总时间控制
+        function [obj, Grid, Particle] = solve(obj, Grid, Particle, varargin)
+            % 主求解器循环 - 使用求解器工厂选择求解器
+            % 用法:
+            %   solve(Grid, Particle)                    % 使用target_total_time
+            %   solve(Grid, Particle, total_time)        % 指定总时间
+            %   solve(Grid, Particle, config)            % 使用配置结构体
+            %
+            % 配置结构体字段:
+            %   total_time: 总模拟时间
+            %   save_interval: 保存间隔 (默认: 1000)
+            %   progress_interval: 进度输出间隔 (默认: 100)
+            %   plot_interval: 云图更新间隔 (默认: 500)
+            %   enable_realtime_animation: 启用实时动画 (默认: false)
+            %   h_fig: figure句柄 (默认: [])
+            %   h_ax: axes句柄 (默认: [])
+            %   output_dir: 输出目录 (默认: './output')
+
+            % 解析输入参数
+            if nargin == 3
+                % 使用target_total_time
+                config.total_time = obj.target_total_time;
+            elseif nargin == 4
+                if isstruct(varargin{1})
+                    % 使用配置结构体
+                    config = varargin{1};
+                else
+                    % 使用总时间
+                    config.total_time = varargin{1};
+                end
+            else
+                % 使用配置结构体
+                config = varargin{1};
+            end
+            
+            % 设置默认配置
+            config = obj.set_default_config(config);
+            
+            % 提取配置参数
+            total_time = config.total_time;
+            save_interval = config.save_interval;
+            progress_interval = config.progress_interval;
+            plot_interval = config.plot_interval;
+            enable_realtime_animation = config.enable_realtime_animation;
+            h_fig = config.h_fig;
+            h_ax = config.h_ax;
+            output_dir = config.output_dir;
+            
+            % 获取particle_region（如果存在）
+            if isfield(config, 'particle_region')
+                particle_region = config.particle_region;
+            else
+                particle_region = [];
+            end
+
+            % 计算总步数
+            total_steps = round(total_time / obj.dtime);
+
+            fprintf('开始MPM模拟...\n');
+            fprintf('总时间: %.4f s, 时间步长: %.2e s\n', total_time, obj.dtime);
+            fprintf('总步数: %d, 求解器类型: %s\n', total_steps, obj.solver_type);
+            fprintf('形函数类型: %s\n', obj.shape_function_type);
+
+            % 使用求解器工厂创建求解器
+            solver_func = Solver_Factory.create_solver(obj.solver_type);
+
+            h_particles = [];
+
+            % 初始化实时动画
+            if enable_realtime_animation
+                fprintf('初始化实时动画...\n');
+                if isempty(h_fig) || isempty(h_ax)
+                    [h_fig, h_ax] = Visualizer.show_initial_state(Grid, Particle);
+                    hold on;
+                    h_particles = Particle.show_value(Particle.particle_stress(:, 1), Grid.grid_limits);
+                    Grid.show_grid();
+                    Grid.show_boundary();
+                    PlotConfig.apply_colormap();
+                    colorbar;
+                    % 设置初始标题
+                    title_text = ['Time = ', num2str(0, '%.4f'), ' s, Step = 0'];
+                    title(h_ax, title_text, 'FontSize', PlotConfig.Font.TitleSize);
+                    drawnow;
+                end
+            end
+
+            % 主循环
+            for step = 1:total_steps
+                tic_step = tic;
+
+                % 使用求解器执行单步计算
+                [Grid, Particle] = solver_func(Grid, Particle, obj);
+
+                % 更新求解器状态
+                obj.current_step = step;
+                obj.total_time = step * obj.dtime;
+
+                % 定期输出进度（按指定间隔或每1%进度）
+                if rem(step, progress_interval) == 0 || rem(step, max(1, round(total_steps/100))) == 0
+                    progress = step / total_steps * 100;
+                    fprintf('进度: %.1f%% (步数: %d/%d, 时间: %.4f s)\n', ...
+                        progress, step, total_steps, obj.total_time);
+                end
+
+                % 更新实时动画
+                if enable_realtime_animation && step > 0 && rem(step, plot_interval) == 0
+                    title_text = ['Time = ', num2str(obj.total_time, '%.4f'), ' s, Step = ', num2str(step)];
+                    Visualizer.update_realtime_animation(Grid, Particle, title_text, h_fig, h_ax, particle_region);
+                end
+
+                % 定期保存数据
+                if exist('save_interval', 'var') && rem(step, save_interval) == 0
+                    % 第一次保存时先保存模拟配置
+                    if step == save_interval
+                        DataManager.save_simulation_config(obj, Grid, Particle, output_dir);
+                    end
+                    DataManager.save_timestep_data(step, Grid, Particle, output_dir);
+                end
+
+                % 更新性能统计
+                step_time = toc(tic_step);
+                obj.performance_stats.Total = obj.performance_stats.Total + step_time;
+                obj.performance_stats.Steps = obj.performance_stats.Steps + 1;
+            end
+
+            fprintf('模拟完成！总步数: %d, 最终时间: %.4f s\n', total_steps, obj.total_time);
+
+            % 保存最终状态
+            if total_steps > 0
+                DataManager.save_timestep_data(total_steps, Grid, Particle, output_dir);
+            end
+
+            % 显示性能报告
+            obj.display_performance_report();
+        end
+
+        %% # 显示性能报告方法
+        function display_performance_report(obj)
+            fprintf('\n=== MPM模拟控制器性能报告 ===\n');
+            fprintf('总计算时间: %.4f s\n', obj.performance_stats.Total);
+            fprintf('总步数: %d\n', obj.performance_stats.Steps);
+            fprintf('平均每步时间: %.6f s\n', obj.performance_stats.Total / obj.performance_stats.Steps);
+            fprintf('P2G映射时间: %.4f s\n', obj.performance_stats.P2G);
+            fprintf('G2P映射时间: %.4f s\n', obj.performance_stats.G2P);
+            fprintf('边界条件时间: %.4f s\n', obj.performance_stats.Boundary);
+            fprintf('形函数计算时间: %.4f s\n', obj.performance_stats.ShapeFunction);
+            fprintf('本构模型时间: %.4f s\n', obj.performance_stats.Constitutive);
+        end
+
+        %% # 设置默认配置方法
+        function config = set_default_config(obj, config)
+            % 设置默认配置值
+            if ~isfield(config, 'total_time')
+                config.total_time = obj.target_total_time;
+            end
+            if ~isfield(config, 'save_interval')
+                config.save_interval = 1000;
+            end
+            if ~isfield(config, 'progress_interval')
+                config.progress_interval = 100;
+            end
+            if ~isfield(config, 'plot_interval')
+                config.plot_interval = 500;
+            end
+            if ~isfield(config, 'enable_realtime_animation')
+                config.enable_realtime_animation = false;
+            end
+            if ~isfield(config, 'h_fig')
+                config.h_fig = [];
+            end
+            if ~isfield(config, 'h_ax')
+                config.h_ax = [];
+            end
+            if ~isfield(config, 'particle_region')
+                config.particle_region = [];
+            end
+            if ~isfield(config, 'output_dir')
+                config.output_dir = './output';
+            end
+        end
+
+        %% # 重置求解器方法
+        function obj = reset_solver(obj)
+            % 重置求解器状态
+            obj.total_time = 0.0;
+            obj.current_step = 0;
+            obj.is_initialized = false;
+
+            % 重置性能统计
+            obj = obj.initialize_performance_stats();
+
+            fprintf('模拟控制器已重置\n');
+        end
+    end
+end
