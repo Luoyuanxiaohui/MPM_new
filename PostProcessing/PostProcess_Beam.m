@@ -10,14 +10,10 @@ setup_paths();
 
 %% 2. 检查输出目录
 if nargin < 1
-    % 如果没有指定输入目录，使用默认目录
-    possible_dirs = {'./output', './after_processing'};
-    input_dir = '';
-    for i = 1:length(possible_dirs)
-        if exist(possible_dirs{i}, 'dir')
-            input_dir = possible_dirs{i};
-            break;
-        end
+    % 如果没有指定输入目录，使用根目录的output文件夹
+    input_dir = './output';
+    if ~exist(input_dir, 'dir')
+        error('输出目录不存在，请先运行模拟。目录: %s', input_dir);
     end
 else
     % 使用指定的输入目录
@@ -26,14 +22,10 @@ else
     end
 end
 
-if isempty(input_dir)
-    error('输出目录不存在，请先运行模拟。尝试的目录: %s', strjoin(possible_dirs, ', '));
-end
-
 fprintf('   使用输入目录: %s\n', input_dir);
 
 %% 3. 创建后处理输出目录
-after_processing_dir = './after_processing';
+after_processing_dir = sprintf('%s/after_processing', input_dir);
 if ~exist(after_processing_dir, 'dir')
     mkdir(after_processing_dir);
 end
@@ -69,15 +61,15 @@ catch ME
     error('无法读取HDF5文件中的网格信息: %s', ME.message);
 end
 
-% %% 5. 绘制力-位移曲线
-% fprintf('3. 绘制力-位移曲线...\n');
-% try
-%     Visualizer.plot_force_displacement(Grid, [], after_processing_dir);
-%     fprintf('   力-位移曲线绘制完成\n');
-% catch ME
-%         error_ME = MException('MPM:ForceDisplacementError', '无法绘制力-位移曲线: %s', ME.message);
-%         throw(error_ME);
-% end
+%% 5. 绘制力-位移曲线
+fprintf('3. 绘制力-位移曲线...\n');
+try
+    Visualizer.plot_force_displacement(Grid, [], after_processing_dir);
+    fprintf('   力-位移曲线绘制完成\n');
+catch ME
+        error_ME = MException('MPM:ForceDisplacementError', '无法绘制力-位移曲线: %s', ME.message);
+        throw(error_ME);
+end
 
 %% 6. 生成动画
 fprintf('4. 生成动画...\n');

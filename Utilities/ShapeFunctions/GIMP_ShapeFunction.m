@@ -1,0 +1,162 @@
+classdef GIMP_ShapeFunction < ShapeFunction_Base
+    %% # GIMP形函数类 (9节点支持)
+    % Generalized Interpolation Material Point Method
+    % 基于参考代码 uGIMP_SF_ZXW.m 实现
+    
+    properties (Constant)
+        TYPE_NAME = 'gimp';
+        SUPPORT_NODES = 9;
+    end
+    
+    methods
+        %% # 计算GIMP形函数
+        function [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
+            weight_table = zeros(particles_num, 9);
+            weight_gradient_table = zeros(particles_num, 9, 2);
+            
+            for p = 1:particles_num
+                fx = fx_all(p, :);
+                
+                % 计算GIMP权重和梯度
+                [weights, grad_x, grad_y] = obj.compute_gimp_weights(fx, grid_size);
+                
+                % 填充权重表和梯度表
+                weight_table(p, :) = weights;
+                for i = 1:9
+                    weight_gradient_table(p, i, :) = [grad_x(i), grad_y(i)];
+                end
+            end
+        end
+        
+        %% # 计算GIMP权重和梯度 (基于参考代码 ugimp 函数)
+        function [weights, grad_x, grad_y] = compute_gimp_weights(obj, fx, grid_size)
+            % 初始化输出
+            weights = zeros(9, 1);
+            grad_x = zeros(9, 1);
+            grad_y = zeros(9, 1);
+            
+            % GIMP参数设置 (基于参考代码)
+            PPC = 4;  % 每个网格的粒子数
+            inv_dx = 1 / grid_size(1);
+            Mp_Length = 1 / (sqrt(PPC) * 2);  % 粒子半长度 (归一化坐标)
+            
+            % 注意：求解器已经计算了正确的基坐标，这里不需要重新计算
+            % 直接使用传入的fx坐标（已经基于正确的基坐标计算）
+            fx_corrected = fx;  % fx已经包含了正确的基坐标偏移
+            
+            % 遍历支持节点 (GIMP固定为3x3网格) - 偏移范围 [1,3]
+            idx = 1;
+            for i = 1:3
+                for j = 1:3
+                    % 计算相对坐标 - 基于参考代码: xi = fx - offset + 1
+                    offset = [i, j];
+                    xi = fx_corrected - offset + 1;
+                    
+                    % 调用GIMP核心函数
+                    [n, nx, ny] = obj.ugimp(Mp_Length, xi, inv_dx);
+                    
+                    weights(idx) = n;
+                    grad_x(idx) = nx;
+                    grad_y(idx) = ny;
+                    idx = idx + 1;
+                end
+            end
+        end
+        
+        %% # GIMP核心函数 (基于参考代码 ugimp 函数)
+        function [n, nx, ny] = ugimp(obj, Mp_length, xi, inv_dx)
+            % 初始化权重和导数
+            w_1 = 0.0;
+            w_2 = 0.0;
+            de_w_1 = 0.0;
+            de_w_2 = 0.0;
+            
+            % 注意：xi 已经是归一化坐标，不需要再次转换
+            xi_norm_x = xi(1);
+            xi_norm_y = xi(2);
+            
+            % x方向权重计算 (分段线性函数)
+            if xi_norm_x >= (-1 - Mp_length) && xi_norm_x <= -1 + Mp_length
+                w_1 = (1 + Mp_length + xi_norm_x) ^ 2 / (4 * Mp_length);
+                de_w_1 = (1 + Mp_length + xi_norm_x) / (2 * Mp_length);
+            end
+            
+            % y方向权重计算
+            if xi_norm_y >= (-1 - Mp_length) && xi_norm_y <= -1 + Mp_length
+                w_2 = (1 + Mp_length + xi_norm_y) ^ 2 / (4 * Mp_length);
+                de_w_2 = (1 + Mp_length + xi_norm_y) / (2 * Mp_length);
+            end
+            
+            % 区域2: -1 + Mp_length <= xi <= -Mp_length
+            if xi_norm_x >= (-1 + Mp_length) && xi_norm_x <= (-Mp_length)
+                w_1 = 1 + xi_norm_x;
+                de_w_1 = 1;
+            end
+            
+            if xi_norm_y >= -1 + Mp_length && xi_norm_y <= -Mp_length
+                w_2 = 1 + xi_norm_y;
+                de_w_2 = 1;
+            end
+            
+            % 区域3: -Mp_length <= xi <= Mp_length
+            if xi_norm_x >= -Mp_length && xi_norm_x <= Mp_length
+                w_1 = 1 - (xi_norm_x ^ 2 + Mp_length ^ 2) / (2 * Mp_length);
+                de_w_1 = -xi_norm_x / Mp_length;
+            end
+            
+            if xi_norm_y >= -Mp_length && xi_norm_y <= Mp_length
+                w_2 = 1 - (xi_norm_y ^ 2 + Mp_length ^ 2) / (2 * Mp_length);
+                de_w_2 = -xi_norm_y / Mp_length;
+            end
+            
+            % 区域4: Mp_length <= xi <= 1 - Mp_length
+            if xi_norm_x >= Mp_length && xi_norm_x <= 1 - Mp_length
+                w_1 = 1 - xi_norm_x;
+                de_w_1 = -1;
+            end
+            
+            if xi_norm_y >= Mp_length && xi_norm_y <= 1 - Mp_length
+                w_2 = 1 - xi_norm_y;
+                de_w_2 = -1;
+            end
+            
+            % 区域5: 1 - Mp_length <= xi <= 1 + Mp_length
+            if xi_norm_x >= 1 - Mp_length && xi_norm_x <= 1 + Mp_length
+                w_1 = (1 + Mp_length - xi_norm_x) ^ 2 / (4 * Mp_length);
+                de_w_1 = -(1 + Mp_length - xi_norm_x) / (2 * Mp_length);
+            end
+            
+            if xi_norm_y >= 1 - Mp_length && xi_norm_y <= 1 + Mp_length
+                w_2 = (1 + Mp_length - xi_norm_y) ^ 2 / (4 * Mp_length);
+                de_w_2 = -(1 + Mp_length - xi_norm_y) / (2 * Mp_length);
+            end
+            
+            % 超出支持域
+            if abs(xi_norm_x) >= 1 + Mp_length
+                w_1 = 0.0;
+                de_w_1 = 0.0;
+            end
+            
+            if abs(xi_norm_y) >= 1 + Mp_length
+                w_2 = 0.0;
+                de_w_2 = 0.0;
+            end
+            
+            % 计算最终权重和梯度
+            n = w_1 * w_2;
+            nx = de_w_1 * w_2 * inv_dx;
+            ny = de_w_2 * w_1 * inv_dx;
+        end
+        
+        %% # 获取形函数信息
+        function info = get_info(obj)
+            info = struct();
+            info.type_name = GIMP_ShapeFunction.TYPE_NAME;
+            info.support_nodes = GIMP_ShapeFunction.SUPPORT_NODES;
+            info.description = 'GIMP形函数 (9节点支持)';
+            info.order = 'piecewise_linear';
+            info.continuity = 'C1';
+            info.implementation = '已实现';
+        end
+    end
+end

@@ -1,4 +1,4 @@
-classdef ShapeFunction_BsplineQuadratic < ShapeFunction_Base
+classdef BsplineQuadratic_ShapeFunction < ShapeFunction_Base
     %% # 二次B样条形函数类
     
     properties (Constant)
@@ -6,21 +6,20 @@ classdef ShapeFunction_BsplineQuadratic < ShapeFunction_Base
         SUPPORT_NODES = 9;
     end
     
-    methods (Static)
+    methods
         %% # 计算二次B样条形函数
-        function [weight_table, weight_gradient_table] = compute(particles_num, fx_all, grid_size)
+        function [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
             weight_table = zeros(particles_num, 9);
             weight_gradient_table = zeros(particles_num, 9, 2);
             
             for p = 1:particles_num
                 fx = fx_all(p, :);
 
-                % x方向权重 - 二次B样条
-                % 根据Zhou2025公式：N_i(ξ) = 二次B样条基函数
-                % 支持节点：i = -1, 0, 1
-                % N_{-1}(ξ) = 0.5(1.5 - ξ)^2
-                % N_0(ξ) = 0.75 - (ξ - 1)^2
-                % N_1(ξ) = 0.5(ξ - 0.5)^2
+                % x方向权重 - 二次B样条 (基于参考代码 BS2_SF_ZXW.m)
+                % 支持节点：i = 1, 2, 3 对应偏移 [1,2,3]
+                % N_1(ξ) = 0.5(1.5 - ξ)^2
+                % N_2(ξ) = 0.75 - (ξ - 1.0)^2
+                % N_3(ξ) = 0.5(ξ - 0.5)^2
                 w_x = [0.5 * (1.5 - fx(1))^2, ...
                     0.75 - (fx(1) - 1)^2, ...
                     0.5 * (fx(1) - 0.5)^2];
@@ -30,7 +29,7 @@ classdef ShapeFunction_BsplineQuadratic < ShapeFunction_Base
                     0.75 - (fx(2) - 1)^2, ...
                     0.5 * (fx(2) - 0.5)^2];
 
-                % x方向梯度权重 - 形函数导数
+                % x方向梯度权重 - 形函数导数 (基于存档版本)
                 % ∂N_{-1}/∂ξ = ξ - 1.5
                 % ∂N_0/∂ξ = 2 - 2ξ
                 % ∂N_1/∂ξ = ξ - 0.5
@@ -52,7 +51,11 @@ classdef ShapeFunction_BsplineQuadratic < ShapeFunction_Base
                 % 同样：η = (y - y_min)/Δy, 所以 ∂η/∂y = 1/Δy
                 grad_y_matrix = (w_x' * grad_w_y) / grid_size(2);
 
-                % 填充权重表和梯度表
+                % 填充权重表和梯度表 - 按照偏移顺序 [1,1] 到 [3,3]
+                % 权重矩阵索引对应：
+                % [1,1] -> [1,1], [1,2] -> [1,2], [1,3] -> [1,3]
+                % [2,1] -> [2,1], [2,2] -> [2,2], [2,3] -> [2,3]
+                % [3,1] -> [3,1], [3,2] -> [3,2], [3,3] -> [3,3]
                 idx = 1;
                 for i = 1:3
                     for j = 1:3
@@ -65,10 +68,10 @@ classdef ShapeFunction_BsplineQuadratic < ShapeFunction_Base
         end
         
         %% # 获取形函数信息
-        function info = get_info()
+        function info = get_info(obj)
             info = struct();
-            info.type_name = ShapeFunction_BsplineQuadratic.TYPE_NAME;
-            info.support_nodes = ShapeFunction_BsplineQuadratic.SUPPORT_NODES;
+            info.type_name = BsplineQuadratic_ShapeFunction.TYPE_NAME;
+            info.support_nodes = BsplineQuadratic_ShapeFunction.SUPPORT_NODES;
             info.description = '二次B样条形函数 (9节点支持)';
             info.order = 'quadratic';
             info.continuity = 'C1';

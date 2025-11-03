@@ -3,7 +3,7 @@ classdef Standard_Mapping
 
     methods
         %% # P2G映射方法
-        function [Grid, performance_time] = particle_to_grid(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, gravity, dtime)
+        function [Grid, performance_time] = particle_to_grid(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, gravity, dtime, shape_func)
             % particle_to_grid - 实现标准P2G映射
             %
             % 语法:
@@ -49,10 +49,13 @@ classdef Standard_Mapping
                 valid_weights = [];
                 valid_gradients = [];
 
+                % 从形状函数获取偏移范围
+                [offset_start, offset_end] = shape_func.get_offset_range();
+                
                 idx = 1;
-                for i = 1:3
-                    for j = 1:3
-                        offset = [i, j] - 1;
+                for i = offset_start:offset_end
+                    for j = offset_start:offset_end
+                        offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
                         grad_weight = squeeze(weight_gradient_table(p, idx, :))';
 
@@ -135,7 +138,7 @@ classdef Standard_Mapping
         end
 
         %% # G2P映射方法
-        function [Particle, performance_time] = grid_to_particle(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, Xp_all, dtime)
+        function [Particle, performance_time] = grid_to_particle(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, Xp_all, dtime, shape_func)
             % grid_to_particle - 实现标准G2P映射
             %
             % 语法:
@@ -176,11 +179,14 @@ classdef Standard_Mapping
                 valid_weights = [];
                 valid_offsets = [];
 
+                % 从形状函数获取偏移范围
+                [offset_start, offset_end] = shape_func.get_offset_range();
+                
                 % 使用预计算的形函数权重
                 idx = 1;
-                for i = 1:3
-                    for j = 1:3
-                        offset = [i, j] - 1;
+                for i = offset_start:offset_end
+                    for j = offset_start:offset_end
+                        offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
                         grad_weight = squeeze(weight_gradient_table(p, idx, :))';
 
