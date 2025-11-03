@@ -1,17 +1,26 @@
+% 二次B样条形函数类 (9节点支持)
+% 基于存档版本重构，修复为正确的二次B样条实现
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月3日
+% ================================================================
+
 classdef BsplineQuadratic_ShapeFunction < ShapeFunction_Base
     %% # 二次B样条形函数类
-    
+
     properties (Constant)
         TYPE_NAME = 'bspline_quadratic';
         SUPPORT_NODES = 9;
     end
-    
+
     methods
         %% # 计算二次B样条形函数 (基于存档版本)
         function [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
             weight_table = zeros(particles_num, 9);
             weight_gradient_table = zeros(particles_num, 9, 2);
-            
+
             for p = 1:particles_num
                 fx = fx_all(p, :);
 
@@ -42,12 +51,12 @@ classdef BsplineQuadratic_ShapeFunction < ShapeFunction_Base
                 % 计算权重和梯度矩阵
                 % 形函数权重：N_I(x) = N_i(ξ) * N_j(η)
                 weights_matrix = w_x' * w_y;
-                
+
                 % 形函数梯度：∂N_I/∂x = (∂N_i/∂ξ * N_j(η)) / Δx
                 % 根据链式法则：∂N_I/∂x = (∂N_I/∂ξ) * (∂ξ/∂x) = (∂N_i/∂ξ * N_j(η)) / Δx
                 % 注意：这里除以网格尺寸是正确的，因为 ξ = (x - x_min)/Δx, 所以 ∂ξ/∂x = 1/Δx
                 grad_x_matrix = (grad_w_x' * w_y) / grid_size(1);
-                
+
                 % 形函数梯度：∂N_I/∂y = (N_i(ξ) * ∂N_j/∂η) / Δy
                 % 同样：η = (y - y_min)/Δy, 所以 ∂η/∂y = 1/Δy
                 grad_y_matrix = (w_x' * grad_w_y) / grid_size(2);
@@ -67,7 +76,7 @@ classdef BsplineQuadratic_ShapeFunction < ShapeFunction_Base
                 end
             end
         end
-        
+
         %% # 获取形函数信息
         function info = get_info(obj)
             info = struct();

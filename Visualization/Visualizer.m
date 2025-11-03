@@ -460,19 +460,19 @@ classdef Visualizer
             if nargin < 5
                 h_ax = gca;
             end
-            
+
             % 确保使用正确的figure和axes
             figure(h_fig);
             axes(h_ax);
-            
+
             % 清除当前图窗内容但不重置图窗设置
             cla(h_ax);
-            
+
             % 显示网格和边界条件
             Grid.show_grid();
             Grid.show_boundary();
             hold(h_ax, 'on');
-            
+
             % 绘制初始构型虚线
             if nargin >= 6 && ~isempty(particle_region)
                 x_min = particle_region(1);
@@ -484,26 +484,26 @@ classdef Visualizer
                 plot(x_rect, y_rect, 'k--', 'LineWidth', PlotConfig.get_boundary_line_width(), ...
                     'Color', PlotConfig.get_boundary_color(), 'DisplayName', 'Initial Region');
             end
-            
+
             % 获取当前应力值
             current_stress = Particle.particle_stress(:,1);
-            
-            
+
+
             % 重新绘制质点云图 - 使用与初始化相同的方法
             h_particles = Particle.show_value(current_stress, Grid.grid_limits);
-            
+
             % 更新颜色映射范围以反映当前应力值
             if ~isempty(current_stress) && ~all(isnan(current_stress))
                 caxis(h_ax, [min(current_stress), max(current_stress)]);
             end
-            
+
             % 应用颜色映射
             PlotConfig.apply_colormap();
             colorbar;
-            
+
             % 更新标题
             title(h_ax, title_text, 'FontSize', PlotConfig.Font.TitleSize);
-            
+
             % 强制刷新显示
             drawnow;
         end

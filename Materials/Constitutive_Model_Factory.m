@@ -5,9 +5,9 @@ classdef Constitutive_Model_Factory
         MODEL_TYPES = struct(...
             'elastic', 1, ...
             'elastoplastic', 2 ...
-        );
+            );
     end
-    
+
     methods (Static)
         %% # 创建本构模型
         function model = create_model(model_type)
@@ -24,7 +24,7 @@ classdef Constitutive_Model_Factory
             %
             % 说明:
             %   根据模型类型创建本构模型实例，支持数值和字符串类型输入
-            
+
             if ischar(model_type)
                 % 字符串类型
                 switch lower(model_type)
@@ -49,7 +49,7 @@ classdef Constitutive_Model_Factory
                 error('模型类型必须是字符串或数值');
             end
         end
-        
+
         %% # 获取支持的模型列表
         function model_list = get_supported_models()
             % get_supported_models - 获取支持的本构模型列表
@@ -62,9 +62,9 @@ classdef Constitutive_Model_Factory
             model_list = struct(...
                 'elastic', struct('name', '弹性模型', 'type', 1, 'params', {'E', 'nu'}), ...
                 'elastoplastic', struct('name', '弹塑性模型', 'type', 2, 'params', {'E', 'nu', 'phi', 'dia', 'coh'}) ...
-            );
+                );
         end
-        
+
         %% # 验证材料参数
         function is_valid = validate_material_parameters(model_type, material_params)
             % validate_material_parameters - 验证材料参数是否适合指定的模型类型
@@ -78,7 +78,7 @@ classdef Constitutive_Model_Factory
             %
             % 输出参数:
             %   is_valid - 参数是否有效 (true/false)
-            
+
             try
                 model = Constitutive_Model_Factory.create_model(model_type);
                 model.validate_parameters(material_params);
@@ -87,7 +87,7 @@ classdef Constitutive_Model_Factory
                 is_valid = false;
             end
         end
-        
+
         %% # 获取模型参数描述
         function param_descriptions = get_parameter_descriptions(model_type)
             % 获取指定模型类型的参数描述
@@ -95,11 +95,11 @@ classdef Constitutive_Model_Factory
             %   model_type: 模型类型
             % 输出:
             %   param_descriptions: 参数描述数组
-            
+
             model = Constitutive_Model_Factory.create_model(model_type);
             param_descriptions = model.get_parameter_descriptions();
         end
-        
+
         %% # 计算弹性常数
         function elastic_constants = compute_elastic_constants(model_type, E, nu)
             % compute_elastic_constants - 计算弹性常数
@@ -114,7 +114,7 @@ classdef Constitutive_Model_Factory
             %
             % 输出参数:
             %   elastic_constants - 弹性常数 [lambda, mu]
-            
+
             model = Constitutive_Model_Factory.create_model(model_type);
             elastic_constants = model.compute_elastic_constants(E, nu);
         end

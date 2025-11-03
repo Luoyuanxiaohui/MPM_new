@@ -18,29 +18,29 @@ classdef Boundary_Conditions
             %
             % 说明:
             %   预计算左、右、上、下边界的节点索引，用于高效边界条件处理
-            
+
             if nargin < 2
                 bound_thickness = 3;  % 默认边界厚度
             end
-            
+
             Grid.boundary_node_indices = struct();
-            
+
             % 左边界
             left_indices = find(Grid.grid_nodes(:,1) <= Grid.grid_limits(1) + bound_thickness * Grid.grid_size(1));
             Grid.boundary_node_indices.left = left_indices;
-            
+
             % 右边界
             right_indices = find(Grid.grid_nodes(:,1) >= Grid.grid_limits(2) - bound_thickness * Grid.grid_size(1));
             Grid.boundary_node_indices.right = right_indices;
-            
+
             % 下边界
             bottom_indices = find(Grid.grid_nodes(:,2) <= Grid.grid_limits(3) + bound_thickness * Grid.grid_size(2));
             Grid.boundary_node_indices.bottom = bottom_indices;
-            
+
             % 上边界
             top_indices = find(Grid.grid_nodes(:,2) >= Grid.grid_limits(4) - bound_thickness * Grid.grid_size(2));
             Grid.boundary_node_indices.top = top_indices;
-            
+
             fprintf('预计算边界节点完成: 左边界 %d 节点, 右边界 %d 节点, 下边界 %d 节点, 上边界 %d 节点\n', ...
                 length(left_indices), length(right_indices), length(bottom_indices), length(top_indices));
         end
@@ -92,7 +92,7 @@ classdef Boundary_Conditions
                         Grid.grid_nodes(:,1) >= boundary_coords(1) & ...
                         Grid.grid_nodes(:,1) <= boundary_coords(2));
             end
-            
+
             % 输出调试信息
             fprintf('设置边界条件: %s, 找到 %d 个节点 (目标区域: [%.1f,%.1f,%.1f,%.1f])\n', ...
                 boundary_type, length(nodes), boundary_coords(1), boundary_coords(2), ...
@@ -135,7 +135,7 @@ classdef Boundary_Conditions
 
             % 首先应用Grid中设置的固定边界条件
             Grid = Boundary_Conditions.apply_fixed_velocity_boundary(Grid);
-            
+
             % 然后应用指定的边界类型
             switch boundary_type
                 case 'bounce'
@@ -281,10 +281,10 @@ classdef Boundary_Conditions
             % 使用预计算的边界节点索引应用固定边界条件
             % 将所有边界节点的速度固定为零
             all_boundary_nodes = unique([Grid.boundary_node_indices.left;
-                                        Grid.boundary_node_indices.right;
-                                        Grid.boundary_node_indices.bottom;
-                                        Grid.boundary_node_indices.top]);
-            
+                Grid.boundary_node_indices.right;
+                Grid.boundary_node_indices.bottom;
+                Grid.boundary_node_indices.top]);
+
             Grid.grid_velocity(all_boundary_nodes, :) = 0;
             Grid.grid_momentum(all_boundary_nodes, :) = 0;
         end
@@ -342,7 +342,7 @@ classdef Boundary_Conditions
                 end
             end
         end
-        
+
         %% # 在P2G阶段应用固定边界条件
         function Grid = apply_fixed_boundary_P2G(Grid, dtime)
             % apply_fixed_boundary_P2G - 在P2G阶段应用固定边界条件
@@ -384,7 +384,7 @@ classdef Boundary_Conditions
                 end
             end
         end
-        
+
         %% # 应用固定速度边界条件
         function Grid = apply_fixed_velocity_boundary(Grid)
             % apply_fixed_velocity_boundary - 应用固定速度边界条件
@@ -400,7 +400,7 @@ classdef Boundary_Conditions
             %
             % 说明:
             %   应用Grid中设置的固定速度边界条件
-            
+
             % 应用x方向固定边界
             if ~isempty(Grid.Fixed_Vx) && size(Grid.Fixed_Vx, 1) > 1
                 for k = 1:size(Grid.Fixed_Vx, 1)
@@ -412,7 +412,7 @@ classdef Boundary_Conditions
                     end
                 end
             end
-            
+
             % 应用y方向固定边界
             if ~isempty(Grid.Fixed_Vy) && size(Grid.Fixed_Vy, 1) > 1
                 for k = 1:size(Grid.Fixed_Vy, 1)

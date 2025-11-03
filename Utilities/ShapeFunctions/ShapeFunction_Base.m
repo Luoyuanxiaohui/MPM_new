@@ -1,3 +1,12 @@
+% 形函数基类 - 定义形函数的通用接口
+% 所有具体的形函数类都应该继承这个基类
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月3日
+% ================================================================
+
 classdef ShapeFunction_Base
     %% # 形函数基类 - 定义形函数的通用接口
     % 所有具体的形函数类都应该继承这个基类
@@ -25,14 +34,14 @@ classdef ShapeFunction_Base
     % - 4节点形函数：偏移范围 [1, 2] (对应循环 for i=1:2, for j=1:2)
     % - 9节点形函数：偏移范围 [1, 3] (对应循环 for i=1:3, for j=1:3)
     % ================================================================
-    
+
     properties (Abstract, Constant)
         % 形函数类型名称
         TYPE_NAME
         % 支持的节点数 (如4表示4节点，9表示9节点)
         SUPPORT_NODES
     end
-    
+
     methods (Abstract)
         %% # 计算形函数权重和梯度
         % 输入:
@@ -50,7 +59,7 @@ classdef ShapeFunction_Base
         %   形函数实现时需要在内部进行此坐标转换
         [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
     end
-    
+
     methods
         %% # 获取支持节点的偏移范围
         function [offset_start, offset_end] = get_offset_range(obj)
@@ -67,10 +76,10 @@ classdef ShapeFunction_Base
             %   这个方法返回形状函数支持节点的偏移范围
             %   根据存档版本的标准映射，二次B样条使用 [1,3] 的偏移范围
             %   对应循环: for i = 1:3, for j = 1:3
-            
+
             info = obj.get_info();
             support_nodes = info.support_nodes;
-            
+
             % 根据支持节点数确定偏移范围 (基于存档版本的标准映射)
             if support_nodes == 4
                 % 线性B样条：偏移范围 [1,2] (对应参考代码的循环)
@@ -89,7 +98,7 @@ classdef ShapeFunction_Base
             end
         end
     end
-    
+
     methods (Static)
         %% # 获取形函数信息
         function info = get_info()

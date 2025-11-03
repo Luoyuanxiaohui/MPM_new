@@ -1,17 +1,26 @@
+% 线性B样条形函数类 (4节点支持)
+% 基于参考代码 Linear_Kernel_2D.m 实现，使用坐标转换适配当前系统
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月3日
+% ================================================================
+
 classdef BsplineLinear_ShapeFunction < ShapeFunction_Base
     %% # 线性B样条形函数类
-    
+
     properties (Constant)
         TYPE_NAME = 'bspline_linear';
         SUPPORT_NODES = 4;
     end
-    
+
     methods
         %% # 计算线性B样条形函数
         function [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
             weight_table = zeros(particles_num, 4);
             weight_gradient_table = zeros(particles_num, 4, 2);
-            
+
             for p = 1:particles_num
                 fx = fx_all(p, :);
 
@@ -24,22 +33,22 @@ classdef BsplineLinear_ShapeFunction < ShapeFunction_Base
                 % 因此 fx 的范围是 [0,1]
                 xi = 2 * fx(1) - 1;  % 转换为[-1,1]坐标
                 eta = 2 * fx(2) - 1;
-                
+
                 N1 = (1 - xi) * (1 - eta) * 0.25;
                 N2 = (1 + xi) * (1 - eta) * 0.25;
                 N3 = (1 + xi) * (1 + eta) * 0.25;
                 N4 = (1 - xi) * (1 + eta) * 0.25;
-                
+
                 % 形函数梯度
                 N1x = -(1 - eta) * 0.5 / grid_size(1);
                 N1y = -(1 - xi) * 0.5 / grid_size(2);
-                
+
                 N2x = (1 - eta) * 0.5 / grid_size(1);
                 N2y = -(1 + xi) * 0.5 / grid_size(2);
-                
+
                 N3x = (1 + eta) * 0.5 / grid_size(1);
                 N3y = (1 + xi) * 0.5 / grid_size(2);
-                
+
                 N4x = -(1 + eta) * 0.5 / grid_size(1);
                 N4y = (1 - xi) * 0.5 / grid_size(2);
 
@@ -52,7 +61,7 @@ classdef BsplineLinear_ShapeFunction < ShapeFunction_Base
                 weight_gradient_table(p, 4, :) = [N4x, N4y];
             end
         end
-        
+
         %% # 获取形函数信息
         function info = get_info(obj)
             info = struct();

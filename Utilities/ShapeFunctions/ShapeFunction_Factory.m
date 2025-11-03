@@ -1,7 +1,16 @@
+% 形状函数工厂类 - 管理所有形状函数类型
+% 采用工厂模式设计，便于添加新的形状函数类型
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月3日
+% ================================================================
+
 classdef ShapeFunction_Factory
     %% # 形状函数工厂类 - 管理所有形状函数类型
     % 采用工厂模式设计，便于添加新的形状函数类型
-    
+
     properties (Constant)
         % 支持的形状函数类型
         STANDARD = 'standard';              % 4节点线性形函数
@@ -9,7 +18,7 @@ classdef ShapeFunction_Factory
         BSPLINE_QUADRATIC = 'bspline_quadratic'; % 9节点二次B样条形函数
         GIMP = 'gimp';                      % 9节点GIMP形函数
     end
-    
+
     methods (Static)
         %% # 创建形状函数方法
         function shape_func = create(shape_type)
@@ -26,7 +35,7 @@ classdef ShapeFunction_Factory
             %
             % 说明:
             %   根据形状函数类型创建对应的形状函数对象实例
-            
+
             switch shape_type
                 case ShapeFunction_Factory.STANDARD
                     shape_func = Standard_ShapeFunction();
@@ -40,7 +49,7 @@ classdef ShapeFunction_Factory
                     error('不支持的形状函数类型: %s', shape_type);
             end
         end
-        
+
         %% # 获取支持的形状函数类型列表
         function types = get_supported_types()
             % get_supported_types - 获取支持的形状函数类型列表
@@ -57,7 +66,7 @@ classdef ShapeFunction_Factory
                 ShapeFunction_Factory.GIMP
                 };
         end
-        
+
         %% # 获取形状函数信息
         function info = get_shape_info(shape_type)
             % get_shape_info - 获取指定形状函数的详细信息
@@ -107,7 +116,7 @@ classdef ShapeFunction_Factory
                     error('不支持的形状函数类型: %s', shape_type);
             end
         end
-        
+
         %% # 验证形状函数类型
         function is_valid = validate_shape_type(shape_type)
             % validate_shape_type - 验证形状函数类型是否有效
@@ -123,7 +132,7 @@ classdef ShapeFunction_Factory
             types = ShapeFunction_Factory.get_supported_types();
             is_valid = any(strcmp(shape_type, types));
         end
-        
+
         %% # 显示所有支持的形状函数信息
         function display_all_shapes()
             % display_all_shapes - 显示所有支持的形状函数信息

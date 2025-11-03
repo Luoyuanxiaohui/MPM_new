@@ -54,7 +54,7 @@ files_to_check = {
     'PostProcessing/PostProcess_Beam.m',
     'Visualization/Visualizer.m',
     'Visualization/PlotConfig.m'
-};
+    };
 
 for i = 1:length(files_to_check)
     file_path = fullfile(current_dir, files_to_check{i});

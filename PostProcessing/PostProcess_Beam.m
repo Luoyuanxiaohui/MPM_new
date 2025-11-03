@@ -67,8 +67,8 @@ try
     Visualizer.plot_force_displacement(Grid, [], after_processing_dir);
     fprintf('   力-位移曲线绘制完成\n');
 catch ME
-        error_ME = MException('MPM:ForceDisplacementError', '无法绘制力-位移曲线: %s', ME.message);
-        throw(error_ME);
+    error_ME = MException('MPM:ForceDisplacementError', '无法绘制力-位移曲线: %s', ME.message);
+    throw(error_ME);
 end
 
 %% 6. 生成动画

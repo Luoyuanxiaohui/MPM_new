@@ -1,3 +1,13 @@
+% APIC映射策略类
+% 实现仿射粒子动力学映射算法
+% 基于Zhou2025论文的APIC算法实现
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月3日
+% ================================================================
+
 classdef APIC_Mapping
     %% # APIC映射策略类
     % 实现仿射粒子动力学映射算法
@@ -53,7 +63,7 @@ classdef APIC_Mapping
 
                 % 从形状函数获取偏移范围
                 [offset_start, offset_end] = shape_func.get_offset_range();
-                
+
                 idx = 1;
                 for i = offset_start:offset_end
                     for j = offset_start:offset_end
@@ -239,7 +249,7 @@ classdef APIC_Mapping
 
                 % 从形状函数获取偏移范围
                 [offset_start, offset_end] = shape_func.get_offset_range();
-                
+
                 % 使用预计算的形函数权重
                 idx = 1;
                 for i = offset_start:offset_end
