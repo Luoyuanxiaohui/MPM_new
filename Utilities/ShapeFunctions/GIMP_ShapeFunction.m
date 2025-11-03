@@ -9,13 +9,13 @@ classdef GIMP_ShapeFunction < ShapeFunction_Base
     end
     
     methods
-        %% # 计算GIMP形函数
+        %% # 计算GIMP形函数 (基于参考代码重构，适配当前坐标系统)
         function [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
             weight_table = zeros(particles_num, 9);
             weight_gradient_table = zeros(particles_num, 9, 2);
             
             for p = 1:particles_num
-                fx = fx_all(p, :);
+                fx = fx_all(p, :);  % 当前坐标系统：[0, 1]
                 
                 % 计算GIMP权重和梯度
                 [weights, grad_x, grad_y] = obj.compute_gimp_weights(fx, grid_size);
@@ -28,7 +28,7 @@ classdef GIMP_ShapeFunction < ShapeFunction_Base
             end
         end
         
-        %% # 计算GIMP权重和梯度 (基于参考代码 ugimp 函数)
+        %% # 计算GIMP权重和梯度 (基于参考代码 ugimp 函数重构)
         function [weights, grad_x, grad_y] = compute_gimp_weights(obj, fx, grid_size)
             % 初始化输出
             weights = zeros(9, 1);
@@ -40,17 +40,19 @@ classdef GIMP_ShapeFunction < ShapeFunction_Base
             inv_dx = 1 / grid_size(1);
             Mp_Length = 1 / (sqrt(PPC) * 2);  % 粒子半长度 (归一化坐标)
             
-            % 注意：求解器已经计算了正确的基坐标，这里不需要重新计算
-            % 直接使用传入的fx坐标（已经基于正确的基坐标计算）
-            fx_corrected = fx;  % fx已经包含了正确的基坐标偏移
+            % 关键：将当前坐标系统的fx转换为参考代码坐标系统
+            % 当前系统：fx ∈ [0, 1]
+            % 参考代码：fx_reference ∈ [1, 2]
+            fx_reference = fx + 1.0;
             
             % 遍历支持节点 (GIMP固定为3x3网格) - 偏移范围 [1,3]
             idx = 1;
             for i = 1:3
                 for j = 1:3
-                    % 计算相对坐标 - 基于参考代码: xi = fx - offset + 1
+                    % 计算相对坐标 - 基于参考代码: xi = fx_reference - offset
+                    % 注意：参考代码中 offset = [i, j]，但在当前系统中偏移是 [i-1, j-1]
                     offset = [i, j];
-                    xi = fx_corrected - offset + 1;
+                    xi = fx_reference - offset;
                     
                     % 调用GIMP核心函数
                     [n, nx, ny] = obj.ugimp(Mp_Length, xi, inv_dx);

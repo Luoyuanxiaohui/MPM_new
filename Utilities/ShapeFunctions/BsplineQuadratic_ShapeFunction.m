@@ -7,7 +7,7 @@ classdef BsplineQuadratic_ShapeFunction < ShapeFunction_Base
     end
     
     methods
-        %% # 计算二次B样条形函数
+        %% # 计算二次B样条形函数 (基于存档版本)
         function [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
             weight_table = zeros(particles_num, 9);
             weight_gradient_table = zeros(particles_num, 9, 2);
@@ -15,11 +15,12 @@ classdef BsplineQuadratic_ShapeFunction < ShapeFunction_Base
             for p = 1:particles_num
                 fx = fx_all(p, :);
 
-                % x方向权重 - 二次B样条 (基于参考代码 BS2_SF_ZXW.m)
-                % 支持节点：i = 1, 2, 3 对应偏移 [1,2,3]
-                % N_1(ξ) = 0.5(1.5 - ξ)^2
-                % N_2(ξ) = 0.75 - (ξ - 1.0)^2
-                % N_3(ξ) = 0.5(ξ - 0.5)^2
+                % x方向权重 - 二次B样条
+                % 根据Zhou2025公式：N_i(ξ) = 二次B样条基函数
+                % 支持节点：i = -1, 0, 1
+                % N_{-1}(ξ) = 0.5(1.5 - ξ)^2
+                % N_0(ξ) = 0.75 - (ξ - 1)^2
+                % N_1(ξ) = 0.5(ξ - 0.5)^2
                 w_x = [0.5 * (1.5 - fx(1))^2, ...
                     0.75 - (fx(1) - 1)^2, ...
                     0.5 * (fx(1) - 0.5)^2];
@@ -29,7 +30,7 @@ classdef BsplineQuadratic_ShapeFunction < ShapeFunction_Base
                     0.75 - (fx(2) - 1)^2, ...
                     0.5 * (fx(2) - 0.5)^2];
 
-                % x方向梯度权重 - 形函数导数 (基于存档版本)
+                % x方向梯度权重 - 形函数导数
                 % ∂N_{-1}/∂ξ = ξ - 1.5
                 % ∂N_0/∂ξ = 2 - 2ξ
                 % ∂N_1/∂ξ = ξ - 0.5

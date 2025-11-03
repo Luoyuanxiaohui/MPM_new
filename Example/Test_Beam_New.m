@@ -51,14 +51,14 @@ simulation.gravity = [0, -9.8];           % 重力加速度
 simulation.boundary_type = 'fixed';       % 边界类型（固定边界）
 simulation.solver_type = 'explicit';      % 求解器类型
 Grid.damping_coefficient = 0.3;           % 人工阻尼系数 (0.0-1.0)，增加阻尼抑制初始振荡
-simulation.mapping_type = 'standard';         % 映射策略类型
+simulation.mapping_type = 'apic';         % 映射策略类型
 simulation.enable_CFL = true;             % 启用CFL条件自动调整时间步长
 simulation.CFL_number = 0.1;              % CFL数
 simulation.cfl_output_interval = 200;     % CFL信息输出间隔 (每200步输出一次)
 fprintf('   模拟控制器创建完成\n');
 
 % 设置GIMP形状函数
-simulation.shape_function_type = 'bspline_quadratic';
+simulation.shape_function_type = 'gimp';
 fprintf(['形状函数类型设置为:', simulation.shape_function_type,'\n']);
 
 % 阻尼系数说明：
