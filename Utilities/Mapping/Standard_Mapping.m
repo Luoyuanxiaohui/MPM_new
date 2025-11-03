@@ -133,7 +133,7 @@ classdef Standard_Mapping
 
             performance_time = toc;
         end
-        
+
         %% # G2P映射方法
         function [Particle, performance_time] = grid_to_particle(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, Xp_all, dtime)
             % grid_to_particle - 实现标准G2P映射
@@ -215,7 +215,7 @@ classdef Standard_Mapping
                     for k = 1:length(valid_indices)
                         % 获取形函数梯度
                         grad_weight = squeeze(weight_gradient_table(p, local_idx, :))';
-                        
+
                         % zhou(2025)公式19-3 步骤7 - 速度映射
                         ve(1) = ve(1) + valid_weights(k) * grid_velocities(k, 1);
                         ve(2) = ve(2) + valid_weights(k) * grid_velocities(k, 2);
@@ -224,7 +224,7 @@ classdef Standard_Mapping
                         ac(1) = ac(1) + valid_weights(k) * grid_accelerations(k, 1);
                         ac(2) = ac(2) + valid_weights(k) * grid_accelerations(k, 2);
 
-                         % zhou(2025)公式19-1 步骤7 - 位移增量映射
+                        % zhou(2025)公式19-1 步骤7 - 位移增量映射
                         du(1) = du(1) + valid_weights(k) * grid_displacements(k, 1);
                         du(2) = du(2) + valid_weights(k) * grid_displacements(k, 2);
 
@@ -233,7 +233,7 @@ classdef Standard_Mapping
                         displacement_gradient(1,2) = displacement_gradient(1,2) + grid_displacements(k,1) * grad_weight(2);
                         displacement_gradient(2,1) = displacement_gradient(2,1) + grid_displacements(k,2) * grad_weight(1);
                         displacement_gradient(2,2) = displacement_gradient(2,2) + grid_displacements(k,2) * grad_weight(2);
-                        
+
                         local_idx = local_idx + 1;
                     end
 

@@ -136,23 +136,5 @@ classdef Solver_Factory
                 fprintf('   实现状态: %s\n\n', info.implementation);
             end
         end
-
-        %% # 求解器性能对比
-        function compare_solvers()
-            % compare_solvers - 求解器性能对比（概念性）
-            %
-            % 语法:
-            %   Solver_Factory.compare_solvers()
-            fprintf('\n=== 求解器性能对比 ===\n');
-            types = Solver_Factory.get_supported_types();
-            for i = 1:length(types)
-                info = Solver_Factory.get_solver_info(types{i});
-                fprintf('%s:\n', info.type_name);
-                fprintf('   - 精度: 高\n');
-                fprintf('   - 稳定性: %s\n', info.stability);
-                fprintf('   - 计算成本: 中等\n');
-                fprintf('   - 内存需求: 中等\n\n');
-            end
-        end
     end
 end

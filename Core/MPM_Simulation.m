@@ -388,7 +388,7 @@ classdef MPM_Simulation
                 end
 
                 % 使用求解器执行单步计算
-                [Grid, Particle] = solver_func(Grid, Particle, obj);
+                [Grid, Particle] = solver_func(Grid, Particle, obj, obj.mapping_type);
 
                 % 更新求解器状态
                 obj.current_step = step;
