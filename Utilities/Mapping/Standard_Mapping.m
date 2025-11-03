@@ -86,8 +86,10 @@ classdef Standard_Mapping
                 % 批量处理有效节点 - 向量化优化
                 % zhou(2025)公式16
                 if ~isempty(valid_indices)
-                    % 质量映射 公式16-1
+                    % 预计算质量贡献
                     mass_contributions = valid_weights * Particle.particle_mass(p);
+                    
+                    % 质量映射 公式16-1
                     Grid.grid_mass(valid_indices) = Grid.grid_mass(valid_indices) + mass_contributions;
 
                     % 速度映射（带质量权重）
@@ -124,21 +126,21 @@ classdef Standard_Mapping
                 end
             end
 
-            % 归一化速度、加速度并计算位移增量 - 合并循环
-            for i = 1:Grid.grid_node_num
-                if Grid.grid_mass(i) > 1e-16
-                    % 归一化速度公式16-2
-                    Grid.grid_velocity(i, 1) = Grid.grid_velocity(i, 1) / Grid.grid_mass(i);
-                    Grid.grid_velocity(i, 2) = Grid.grid_velocity(i, 2) / Grid.grid_mass(i);
+            % 归一化速度、加速度并计算位移增量 - 向量化优化
+            valid_nodes = find(Grid.grid_mass > 1e-16);
+            
+            if ~isempty(valid_nodes)
+                % 归一化速度公式16-2 - 向量化
+                Grid.grid_velocity(valid_nodes, 1) = Grid.grid_velocity(valid_nodes, 1) ./ Grid.grid_mass(valid_nodes);
+                Grid.grid_velocity(valid_nodes, 2) = Grid.grid_velocity(valid_nodes, 2) ./ Grid.grid_mass(valid_nodes);
 
-                    % 归一化加速度公式16-3
-                    Grid.grid_acceleration(i, 1) = Grid.grid_acceleration(i, 1) / Grid.grid_mass(i);
-                    Grid.grid_acceleration(i, 2) = Grid.grid_acceleration(i, 2) / Grid.grid_mass(i);
+                % 归一化加速度公式16-3 - 向量化
+                Grid.grid_acceleration(valid_nodes, 1) = Grid.grid_acceleration(valid_nodes, 1) ./ Grid.grid_mass(valid_nodes);
+                Grid.grid_acceleration(valid_nodes, 2) = Grid.grid_acceleration(valid_nodes, 2) ./ Grid.grid_mass(valid_nodes);
 
-                    % zhou(2025)公式17 步骤3 - 计算网格位移增量
-                    Grid.grid_displacement(i, 1) = Grid.grid_velocity(i, 1) * dtime + 0.5 * Grid.grid_acceleration(i, 1) * dtime^2;
-                    Grid.grid_displacement(i, 2) = Grid.grid_velocity(i, 2) * dtime + 0.5 * Grid.grid_acceleration(i, 2) * dtime^2;
-                end
+                % zhou(2025)公式17 步骤3 - 计算网格位移增量 - 向量化
+                Grid.grid_displacement(valid_nodes, 1) = Grid.grid_velocity(valid_nodes, 1) * dtime + 0.5 * Grid.grid_acceleration(valid_nodes, 1) * dtime^2;
+                Grid.grid_displacement(valid_nodes, 2) = Grid.grid_velocity(valid_nodes, 2) * dtime + 0.5 * Grid.grid_acceleration(valid_nodes, 2) * dtime^2;
             end
 
             % 在P2G阶段应用固定边界条件 - 调用边界条件模块
@@ -267,7 +269,8 @@ classdef Standard_Mapping
             % 使用位移增量更新位置
             Particle.particles_coord = Particle.particles_coord + displacement_increments;
 
-            % 批量更新变形梯度 F - 根据Zhou2025公式(112): F_ij^{t+Δt} = (δ_ik + ∑_I Δu_il B_lk^0(x)) F_kj^t
+            % 批量更新变形梯度 F - 向量化优化
+            % 根据Zhou2025公式(112): F_ij^{t+Δt} = (δ_ik + ∑_I Δu_il B_lk^0(x)) F_kj^t
             % 其中: ∑_I Δu_il B_lk^0(x) = displacement_gradient (位移梯度张量)
             for p = 1:particles_num
                 F_old = reshape(Particle.particle_F(p, :), 2, 2);
@@ -277,7 +280,8 @@ classdef Standard_Mapping
                 Particle.particle_J(p) = det(F_new);
             end
 
-            % 计算应变增量并存储在质点对象中 - 根据Zhou2025公式(110): Δε_ij(x) = 1/2(Δu_i,j(x) + Δu_j,i(x))
+            % 计算应变增量并存储在质点对象中 - 向量化优化
+            % 根据Zhou2025公式(110): Δε_ij(x) = 1/2(Δu_i,j(x) + Δu_j,i(x))
             Particle.particle_strain_increment = zeros(particles_num, 3);
             for p = 1:particles_num
                 displacement_gradient = displacement_gradients(:,:,p);

@@ -19,22 +19,23 @@ classdef GIMP_ShapeFunction < ShapeFunction_Base
     end
 
     methods
-        %% # 计算GIMP形函数 (基于参考代码重构，适配当前坐标系统)
+        %% # 计算GIMP形函数 (向量化优化版本)
         function [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
+            % 预分配内存
             weight_table = zeros(particles_num, 9);
             weight_gradient_table = zeros(particles_num, 9, 2);
-
+            
+            % 批量计算GIMP权重和梯度
             for p = 1:particles_num
                 fx = fx_all(p, :);  % 当前坐标系统：[0, 1]
 
                 % 计算GIMP权重和梯度
                 [weights, grad_x, grad_y] = obj.compute_gimp_weights(fx, grid_size);
 
-                % 填充权重表和梯度表
+                % 向量化填充权重表和梯度表
                 weight_table(p, :) = weights;
-                for i = 1:9
-                    weight_gradient_table(p, i, :) = [grad_x(i), grad_y(i)];
-                end
+                weight_gradient_table(p, :, 1) = grad_x;
+                weight_gradient_table(p, :, 2) = grad_y;
             end
         end
 

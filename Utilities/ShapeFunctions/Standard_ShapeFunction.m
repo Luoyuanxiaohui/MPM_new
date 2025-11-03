@@ -16,42 +16,54 @@ classdef Standard_ShapeFunction < ShapeFunction_Base
     end
 
     methods
-        %% # 计算标准线性形函数
+        %% # 计算标准线性形函数 (向量化优化版本)
         function [weight_table, weight_gradient_table] = compute(obj, particles_num, fx_all, grid_size)
+            % 预分配内存
             weight_table = zeros(particles_num, 4);
             weight_gradient_table = zeros(particles_num, 4, 2);
-
-            for p = 1:particles_num
-                fx = fx_all(p, :);  % 当前坐标系统：[0, 1]
-
-                % 关键：将当前坐标系统的fx转换为参考代码坐标系统
-                % 当前系统：fx ∈ [0, 1]
-                % 参考代码：使用 [-1, 1] 的等参坐标
-                xi = 2 * fx(1) - 1;   % [-1, 1] 坐标
-                eta = 2 * fx(2) - 1;  % [-1, 1] 坐标
-
-                % 参考代码的4节点形函数 (Q4形函数)
-                N1 = (1 - xi) * (1 - eta) * 0.25;
-                N2 = (1 + xi) * (1 - eta) * 0.25;
-                N3 = (1 + xi) * (1 + eta) * 0.25;
-                N4 = (1 - xi) * (1 + eta) * 0.25;
-
-                % 形函数梯度 (基于参考代码)
-                inv_dx = 1.0 / grid_size(1);
-                inv_dy = 1.0 / grid_size(2);
-
-                N1x = -(1 - eta) * inv_dx * 0.5;  N1y = -(1 - xi) * inv_dy * 0.5;
-                N2x =  (1 - eta) * inv_dx * 0.5;  N2y = -(1 + xi) * inv_dy * 0.5;
-                N3x =  (1 + eta) * inv_dx * 0.5;  N3y =  (1 + xi) * inv_dy * 0.5;
-                N4x = -(1 + eta) * inv_dx * 0.5;  N4y =  (1 - xi) * inv_dy * 0.5;
-
-                % 填充权重表和梯度表
-                weight_table(p, :) = [N1, N2, N3, N4];
-                weight_gradient_table(p, 1, :) = [N1x, N1y];
-                weight_gradient_table(p, 2, :) = [N2x, N2y];
-                weight_gradient_table(p, 3, :) = [N3x, N3y];
-                weight_gradient_table(p, 4, :) = [N4x, N4y];
-            end
+            
+            % 向量化坐标转换
+            % 当前系统：fx ∈ [0, 1]
+            % 参考代码：使用 [-1, 1] 的等参坐标
+            xi = 2 * fx_all(:, 1) - 1;   % [-1, 1] 坐标
+            eta = 2 * fx_all(:, 2) - 1;  % [-1, 1] 坐标
+            
+            % 预计算常用项
+            one_minus_xi = 1 - xi;
+            one_plus_xi = 1 + xi;
+            one_minus_eta = 1 - eta;
+            one_plus_eta = 1 + eta;
+            
+            % 向量化形函数计算
+            N1 = one_minus_xi .* one_minus_eta * 0.25;
+            N2 = one_plus_xi .* one_minus_eta * 0.25;
+            N3 = one_plus_xi .* one_plus_eta * 0.25;
+            N4 = one_minus_xi .* one_plus_eta * 0.25;
+            
+            % 形函数梯度 (基于参考代码)
+            inv_dx = 1.0 / grid_size(1);
+            inv_dy = 1.0 / grid_size(2);
+            
+            % 向量化梯度计算
+            N1x = -one_minus_eta * inv_dx * 0.5;  N1y = -one_minus_xi * inv_dy * 0.5;
+            N2x =  one_minus_eta * inv_dx * 0.5;  N2y = -one_plus_xi * inv_dy * 0.5;
+            N3x =  one_plus_eta * inv_dx * 0.5;   N3y =  one_plus_xi * inv_dy * 0.5;
+            N4x = -one_plus_eta * inv_dx * 0.5;   N4y =  one_minus_xi * inv_dy * 0.5;
+            
+            % 向量化填充权重表和梯度表
+            weight_table(:, 1) = N1;
+            weight_table(:, 2) = N2;
+            weight_table(:, 3) = N3;
+            weight_table(:, 4) = N4;
+            
+            weight_gradient_table(:, 1, 1) = N1x;
+            weight_gradient_table(:, 1, 2) = N1y;
+            weight_gradient_table(:, 2, 1) = N2x;
+            weight_gradient_table(:, 2, 2) = N2y;
+            weight_gradient_table(:, 3, 1) = N3x;
+            weight_gradient_table(:, 3, 2) = N3y;
+            weight_gradient_table(:, 4, 1) = N4x;
+            weight_gradient_table(:, 4, 2) = N4y;
         end
 
         %% # 获取形函数信息
