@@ -11,6 +11,7 @@ classdef Particle_2D
         particle_density = [];     % 质点的密度
         particle_stress = [];      % 质点的应力 [σ_xx, σ_yy, σ_xy]
         particle_strain = [];      % 质点的应变 [ε_xx, ε_yy, ε_xy]
+        particle_strain_increment = []; % 质点的应变增量 [Δε_xx, Δε_yy, Δε_xy]
         particle_velocity = [];    % 质点的速度
         particle_acceleration = [];% 质点的加速度
         particle_F = [];           % 变形梯度 [F11, F12, F21, F22]
@@ -75,6 +76,7 @@ classdef Particle_2D
             obj.particle_density = zeros(obj.particles_num, 1);
             obj.particle_stress = zeros(obj.particles_num, 3);
             obj.particle_strain = zeros(obj.particles_num, 3);
+            obj.particle_strain_increment = zeros(obj.particles_num, 3);
             obj.particle_velocity = zeros(obj.particles_num, 2);
             obj.particle_acceleration = zeros(obj.particles_num, 2);
             obj.particle_F = zeros(obj.particles_num, 4);
@@ -84,10 +86,8 @@ classdef Particle_2D
             % 初始化APIC仿射矩阵为零矩阵
             obj.particle_Bmatrix = zeros(obj.particles_num, 4);
 
-            % 初始化变形梯度为单位矩阵
-            for i = 1:obj.particles_num
-                obj.particle_F(i, :) = [1, 0, 0, 1];
-            end
+            % 初始化变形梯度为单位矩阵 - 向量化操作
+            obj.particle_F = repmat([1, 0, 0, 1], obj.particles_num, 1);
         end
 
         %% # 生成质点方法
@@ -165,12 +165,13 @@ classdef Particle_2D
                     obj.particle_mass = obj.particle_volume .* rho;
                     obj.particle_density = ones(obj.particles_num, 1) .* rho;
                 else
-                    % 材料对象数组
+                    % 材料对象数组 - 向量化处理
+                    rho_array = zeros(obj.particles_num, 1);
                     for i = 1:obj.particles_num
-                        rho = obj.material_parameters(i).rho;
-                        obj.particle_mass(i) = obj.particle_volume(i) .* rho;
-                        obj.particle_density(i) = rho;
+                        rho_array(i) = obj.material_parameters(i).rho;
                     end
+                    obj.particle_mass = obj.particle_volume .* rho_array;
+                    obj.particle_density = rho_array;
                 end
             end
         end
@@ -331,6 +332,57 @@ classdef Particle_2D
 
                     % 存储应力
                     obj.particle_stress(p, :) = stress;
+                end
+            end
+        end
+        
+        %% # 更新质点应力增量方法
+        function obj = update_stress_increment(obj, strain_increment)
+            % update_stress_increment - 使用应变增量更新所有质点的应力
+            %
+            % 语法:
+            %   obj = obj.update_stress_increment(strain_increment)
+            %
+            % 输入参数:
+            %   strain_increment - 应变增量数组 [N x 3]
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   使用应力增量更新所有质点的应力，符合参考代码的应力更新方式
+            for p = 1:obj.particles_num
+                if ~isempty(obj.material_parameters)
+                    if isa(obj.material_parameters, 'Material_Parameters')
+                        % 单个材料对象
+                        material = obj.material_parameters;
+                    else
+                        % 材料对象数组
+                        material = obj.material_parameters(p);
+                    end
+
+                    % 使用应力增量更新应力
+                    current_stress = obj.particle_stress(p, :);
+                    material_params = material.get_constitutive_parameters();
+                    
+                    % 计算应力增量
+                    stress_increment = material.constitutive_model.compute_stress_increment(...
+                        strain_increment(p, :), current_stress, material_params);
+                    
+                    % 更新应力: σ_p^{t+Δt} = σ_p^t + Δσ_p
+                    obj.particle_stress(p, :) = current_stress + stress_increment;
+                    
+                    % 更新体积和密度 - 根据体积应变变化
+                    % 参考代码公式: ρ^{t+Δt} = ρ^t / (1 + Δε_xx + Δε_yy)
+                    % 体积变化: V^{t+Δt} = V^t × (1 + Δε_xx + Δε_yy)
+                    volume_strain_increment = strain_increment(p, 1) + strain_increment(p, 2);
+                    volume_change_factor = 1 + volume_strain_increment;
+                    
+                    % 更新体积
+                    obj.particle_volume(p) = obj.particle_volume(p) * volume_change_factor;
+                    
+                    % 更新密度 (质量守恒: ρ = m/V)
+                    obj.particle_density(p) = obj.particle_mass(p) / obj.particle_volume(p);
                 end
             end
         end

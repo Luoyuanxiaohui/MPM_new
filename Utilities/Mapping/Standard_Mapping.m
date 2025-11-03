@@ -32,23 +32,17 @@ classdef Standard_Mapping
 
             particles_num = Particle.particles_num;
 
-            % 预计算应力张量 - 向量化优化
-            stress_tensors = zeros(2, 2, particles_num);
+            % 预计算应力张量 - 直接使用应力向量，避免构建完整张量
             stress_xx = Particle.particle_stress(:, 1);
             stress_yy = Particle.particle_stress(:, 2);
             stress_xy = Particle.particle_stress(:, 3);
-
-            % 向量化构建应力张量
-            stress_tensors(1,1,:) = stress_xx;
-            stress_tensors(2,2,:) = stress_yy;
-            stress_tensors(1,2,:) = stress_xy;
-            stress_tensors(2,1,:) = stress_xy;
 
             % zhou(2025)论文第二步
             % 预计算所有质点的有效索引和权重 - 向量化优化
             for p = 1:particles_num
                 base = base_all(p, :);
-                stress_tensor = stress_tensors(:,:,p);
+                % 直接使用应力分量，避免构建完整张量
+                stress_tensor = [stress_xx(p), stress_xy(p); stress_xy(p), stress_yy(p)];
 
                 % 预计算当前质点的所有有效索引
                 valid_indices = [];
@@ -117,7 +111,7 @@ classdef Standard_Mapping
                 end
             end
 
-            % 归一化速度和加速度 - 参考代码格式
+            % 归一化速度、加速度并计算位移增量 - 合并循环
             for i = 1:Grid.grid_node_num
                 if Grid.grid_mass(i) > 1e-16
                     % 归一化速度公式16-2
@@ -127,32 +121,31 @@ classdef Standard_Mapping
                     % 归一化加速度公式16-3
                     Grid.grid_acceleration(i, 1) = Grid.grid_acceleration(i, 1) / Grid.grid_mass(i);
                     Grid.grid_acceleration(i, 2) = Grid.grid_acceleration(i, 2) / Grid.grid_mass(i);
-                end
-            end
 
-% % zhou(2025)公式17 步骤3
-            % 计算网格位移增量
-            for i = 1:Grid.grid_node_num
-                if Grid.grid_mass(i) > 1e-16
+                    % zhou(2025)公式17 步骤3 - 计算网格位移增量
                     Grid.grid_displacement(i, 1) = Grid.grid_velocity(i, 1) * dtime + 0.5 * Grid.grid_acceleration(i, 1) * dtime^2;
                     Grid.grid_displacement(i, 2) = Grid.grid_velocity(i, 2) * dtime + 0.5 * Grid.grid_acceleration(i, 2) * dtime^2;
                 end
             end
 
+            % 在P2G阶段应用固定边界条件 - 调用边界条件模块
+            Grid = Boundary_Conditions.apply_fixed_boundary_P2G(Grid, dtime);
+
             performance_time = toc;
         end
         
         %% # G2P映射方法
-        function [Particle, performance_time] = grid_to_particle(obj, Grid, Particle, weight_table, base_all, Xp_all, dtime)
+        function [Particle, performance_time] = grid_to_particle(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, Xp_all, dtime)
             % grid_to_particle - 实现标准G2P映射
             %
             % 语法:
-            %   [Particle, performance_time] = obj.grid_to_particle(Grid, Particle, weight_table, base_all, Xp_all, dtime)
+            %   [Particle, performance_time] = obj.grid_to_particle(Grid, Particle, weight_table, weight_gradient_table, base_all, Xp_all, dtime)
             %
             % 输入参数:
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
             %   weight_table - 形函数权重表
+            %   weight_gradient_table - 形函数梯度表
             %   base_all - 所有质点的基节点索引
             %   Xp_all - 所有质点的相对坐标
             %   dtime - 时间步长
@@ -169,8 +162,8 @@ classdef Standard_Mapping
 
             % 预分配内存
             new_velocities = zeros(particles_num, 2);
-            velocity_gradients = zeros(2, 2, particles_num);
             displacement_increments = zeros(particles_num, 2);
+            displacement_gradients = zeros(2, 2, particles_num);  % 位移梯度
 
             % 加速度映射 - 参考代码格式
             new_accelerations = zeros(particles_num, 2);
@@ -189,6 +182,7 @@ classdef Standard_Mapping
                     for j = 1:3
                         offset = [i, j] - 1;
                         weight = weight_table(p, idx);
+                        grad_weight = squeeze(weight_gradient_table(p, idx, :))';
 
                         index = base + offset;
                         if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
@@ -210,36 +204,43 @@ classdef Standard_Mapping
                     grid_accelerations = Grid.grid_acceleration(valid_indices, :);
                     grid_displacements = Grid.grid_displacement(valid_indices, :);
 
-                    % 同时映射速度、加速度、位移增量 - 参考代码格式
+                    % 同时映射速度、加速度、位移增量并计算位移梯度 - 合并循环
                     ve = zeros(1, 2);
                     ac = zeros(1, 2);
                     du = zeros(1, 2);
+                    displacement_gradient = zeros(2, 2);
 
+                    % 重新计算索引，因为idx在循环中已经递增
+                    local_idx = 1;
                     for k = 1:length(valid_indices)
-                        % zhou(2025)公式19-3 步骤7
+                        % 获取形函数梯度
+                        grad_weight = squeeze(weight_gradient_table(p, local_idx, :))';
+                        
+                        % zhou(2025)公式19-3 步骤7 - 速度映射
                         ve(1) = ve(1) + valid_weights(k) * grid_velocities(k, 1);
                         ve(2) = ve(2) + valid_weights(k) * grid_velocities(k, 2);
 
-                        % zhou(2025)公式19-2 步骤7
+                        % zhou(2025)公式19-2 步骤7 - 加速度映射
                         ac(1) = ac(1) + valid_weights(k) * grid_accelerations(k, 1);
                         ac(2) = ac(2) + valid_weights(k) * grid_accelerations(k, 2);
 
-                         % zhou(2025)公式19-1 步骤7
+                         % zhou(2025)公式19-1 步骤7 - 位移增量映射
                         du(1) = du(1) + valid_weights(k) * grid_displacements(k, 1);
                         du(2) = du(2) + valid_weights(k) * grid_displacements(k, 2);
+
+                        % 根据Zhou2025公式(111)计算位移梯度: Δu_i,j(x) = ∑_I Δu_iI * ∂N_I(x)/∂x_j
+                        displacement_gradient(1,1) = displacement_gradient(1,1) + grid_displacements(k,1) * grad_weight(1);
+                        displacement_gradient(1,2) = displacement_gradient(1,2) + grid_displacements(k,1) * grad_weight(2);
+                        displacement_gradient(2,1) = displacement_gradient(2,1) + grid_displacements(k,2) * grad_weight(1);
+                        displacement_gradient(2,2) = displacement_gradient(2,2) + grid_displacements(k,2) * grad_weight(2);
+                        
+                        local_idx = local_idx + 1;
                     end
 
                     new_velocities(p, :) = ve;
                     new_accelerations(p, :) = ac;
                     displacement_increments(p, :) = du;
-
-                    % 速度梯度计算保持不变
-                    velocity_gradient = zeros(2, 2);
-                    for k = 1:length(valid_indices)
-                        dpos = (valid_offsets(k,:) - (Xp_all(p, :) - base)) .* Grid.grid_size;
-                        velocity_gradient = velocity_gradient + valid_weights(k) * (grid_velocities(k,:)' * dpos) / (Grid.grid_size(1) * Grid.grid_size(2));
-                    end
-                    velocity_gradients(:,:,p) = velocity_gradient;
+                    displacement_gradients(:,:,p) = displacement_gradient;
                 end
             end
 
@@ -250,20 +251,22 @@ classdef Standard_Mapping
             % 使用位移增量更新位置
             Particle.particles_coord = Particle.particles_coord + displacement_increments;
 
-            % 批量更新变形梯度 F 和应变 - 向量化优化
+            % 批量更新变形梯度 F - 根据Zhou2025公式(112): F_ij^{t+Δt} = (δ_ik + ∑_I Δu_il B_lk^0(x)) F_kj^t
+            % 其中: ∑_I Δu_il B_lk^0(x) = displacement_gradient (位移梯度张量)
             for p = 1:particles_num
                 F_old = reshape(Particle.particle_F(p, :), 2, 2);
-                deformation_gradient_increment = eye(2) + dtime * velocity_gradients(:,:,p);
+                deformation_gradient_increment = eye(2) + displacement_gradients(:,:,p);
                 F_new = deformation_gradient_increment * F_old;
                 Particle.particle_F(p, :) = F_new(:)';
                 Particle.particle_J(p) = det(F_new);
+            end
 
-                % 计算格林应变张量
-                C = F_new' * F_new;  % 右柯西-格林张量
-                E_green = 0.5 * (C - eye(2));  % 格林应变张量
-
-                % 存储应变 [ε_xx, ε_yy, ε_xy]
-                Particle.particle_strain(p, :) = [E_green(1,1), E_green(2,2), 2*E_green(1,2)];
+            % 计算应变增量并存储在质点对象中 - 根据Zhou2025公式(110): Δε_ij(x) = 1/2(Δu_i,j(x) + Δu_j,i(x))
+            Particle.particle_strain_increment = zeros(particles_num, 3);
+            for p = 1:particles_num
+                displacement_gradient = displacement_gradients(:,:,p);
+                strain_increment_tensor = 0.5 * (displacement_gradient + displacement_gradient');  % 对称化位移梯度
+                Particle.particle_strain_increment(p, :) = [strain_increment_tensor(1,1), strain_increment_tensor(2,2), strain_increment_tensor(1,2)];
             end
 
             performance_time = toc;

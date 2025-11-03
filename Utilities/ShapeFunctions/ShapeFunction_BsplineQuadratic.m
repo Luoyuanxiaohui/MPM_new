@@ -16,6 +16,11 @@ classdef ShapeFunction_BsplineQuadratic < ShapeFunction_Base
                 fx = fx_all(p, :);
 
                 % x方向权重 - 二次B样条
+                % 根据Zhou2025公式：N_i(ξ) = 二次B样条基函数
+                % 支持节点：i = -1, 0, 1
+                % N_{-1}(ξ) = 0.5(1.5 - ξ)^2
+                % N_0(ξ) = 0.75 - (ξ - 1)^2
+                % N_1(ξ) = 0.5(ξ - 0.5)^2
                 w_x = [0.5 * (1.5 - fx(1))^2, ...
                     0.75 - (fx(1) - 1)^2, ...
                     0.5 * (fx(1) - 0.5)^2];
@@ -25,15 +30,26 @@ classdef ShapeFunction_BsplineQuadratic < ShapeFunction_Base
                     0.75 - (fx(2) - 1)^2, ...
                     0.5 * (fx(2) - 0.5)^2];
 
-                % x方向梯度权重
+                % x方向梯度权重 - 形函数导数
+                % ∂N_{-1}/∂ξ = ξ - 1.5
+                % ∂N_0/∂ξ = 2 - 2ξ
+                % ∂N_1/∂ξ = ξ - 0.5
                 grad_w_x = [fx(1) - 1.5, 2 - 2 * fx(1), fx(1) - 0.5];
 
-                % y方向梯度权重
+                % y方向梯度权重 - 形函数导数
                 grad_w_y = [fx(2) - 1.5, 2 - 2 * fx(2), fx(2) - 0.5];
 
                 % 计算权重和梯度矩阵
+                % 形函数权重：N_I(x) = N_i(ξ) * N_j(η)
                 weights_matrix = w_x' * w_y;
+                
+                % 形函数梯度：∂N_I/∂x = (∂N_i/∂ξ * N_j(η)) / Δx
+                % 根据链式法则：∂N_I/∂x = (∂N_I/∂ξ) * (∂ξ/∂x) = (∂N_i/∂ξ * N_j(η)) / Δx
+                % 注意：这里除以网格尺寸是正确的，因为 ξ = (x - x_min)/Δx, 所以 ∂ξ/∂x = 1/Δx
                 grad_x_matrix = (grad_w_x' * w_y) / grid_size(1);
+                
+                % 形函数梯度：∂N_I/∂y = (N_i(ξ) * ∂N_j/∂η) / Δy
+                % 同样：η = (y - y_min)/Δy, 所以 ∂η/∂y = 1/Δy
                 grad_y_matrix = (w_x' * grad_w_y) / grid_size(2);
 
                 % 填充权重表和梯度表

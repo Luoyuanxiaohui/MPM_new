@@ -63,7 +63,7 @@ classdef Boundary_Conditions
             %   Grid - 更新后的Grid_2D对象
             %
             % 说明:
-            %   在指定边界区域设置固定速度边界条件
+            %   在指定边界区域设置固定速度边界条件，使用精确的网格节点索引
 
             tolerance = Grid.grid_size(1) * 0.01;  % 减小容差，更精确地找到边界节点
 
@@ -98,13 +98,21 @@ classdef Boundary_Conditions
                 boundary_type, length(nodes), boundary_coords(1), boundary_coords(2), ...
                 boundary_coords(3), boundary_coords(4));
 
-            % 应用边界条件
+            % 应用边界条件 - 参考代码格式
             if fixed_dof(1)
-                Grid.Fixed_Vx = [Grid.Fixed_Vx; nodes, values(1) * ones(length(nodes), 1)];
+                % 直接存储节点索引和固定值 [节点索引, 固定值]
+                for k = 1:length(nodes)
+                    node_idx = nodes(k);
+                    Grid.Fixed_Vx = [Grid.Fixed_Vx; node_idx, values(1)];
+                end
             end
 
             if fixed_dof(2)
-                Grid.Fixed_Vy = [Grid.Fixed_Vy; nodes, values(2) * ones(length(nodes), 1)];
+                % 直接存储节点索引和固定值 [节点索引, 固定值]
+                for k = 1:length(nodes)
+                    node_idx = nodes(k);
+                    Grid.Fixed_Vy = [Grid.Fixed_Vy; node_idx, values(2)];
+                end
             end
         end
 
@@ -335,6 +343,48 @@ classdef Boundary_Conditions
             end
         end
         
+        %% # 在P2G阶段应用固定边界条件
+        function Grid = apply_fixed_boundary_P2G(Grid, dtime)
+            % apply_fixed_boundary_P2G - 在P2G阶段应用固定边界条件
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.apply_fixed_boundary_P2G(Grid, dtime)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   dtime - 时间步长
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   在P2G映射阶段应用固定边界条件，直接设置位移增量（参考代码做法）
+
+            % x方向固定边界
+            if ~isempty(Grid.Fixed_Vx) && size(Grid.Fixed_Vx, 1) > 1
+                for k = 1:size(Grid.Fixed_Vx, 1)
+                    node_idx = Grid.Fixed_Vx(k, 1);
+                    fixed_value = Grid.Fixed_Vx(k, 2);
+                    if node_idx <= Grid.grid_node_num
+                        % 设置位移增量而不是速度 - 参考代码做法
+                        Grid.grid_displacement(node_idx, 1) = fixed_value * dtime;
+                    end
+                end
+            end
+
+            % y方向固定边界
+            if ~isempty(Grid.Fixed_Vy) && size(Grid.Fixed_Vy, 1) > 1
+                for k = 1:size(Grid.Fixed_Vy, 1)
+                    node_idx = Grid.Fixed_Vy(k, 1);
+                    fixed_value = Grid.Fixed_Vy(k, 2);
+                    if node_idx <= Grid.grid_node_num
+                        % 设置位移增量而不是速度 - 参考代码做法
+                        Grid.grid_displacement(node_idx, 2) = fixed_value * dtime;
+                    end
+                end
+            end
+        end
+        
         %% # 应用固定速度边界条件
         function Grid = apply_fixed_velocity_boundary(Grid)
             % apply_fixed_velocity_boundary - 应用固定速度边界条件
@@ -352,19 +402,27 @@ classdef Boundary_Conditions
             %   应用Grid中设置的固定速度边界条件
             
             % 应用x方向固定边界
-            if ~isempty(Grid.Fixed_Vx)
-                fixed_x_nodes = Grid.Fixed_Vx(:, 1);
-                fixed_x_values = Grid.Fixed_Vx(:, 2);
-                Grid.grid_velocity(fixed_x_nodes, 1) = fixed_x_values;
-                Grid.grid_momentum(fixed_x_nodes, 1) = Grid.grid_mass(fixed_x_nodes) .* fixed_x_values;
+            if ~isempty(Grid.Fixed_Vx) && size(Grid.Fixed_Vx, 1) > 1
+                for k = 1:size(Grid.Fixed_Vx, 1)
+                    node_idx = Grid.Fixed_Vx(k, 1);
+                    fixed_value = Grid.Fixed_Vx(k, 2);
+                    if node_idx <= Grid.grid_node_num
+                        Grid.grid_velocity(node_idx, 1) = fixed_value;
+                        Grid.grid_momentum(node_idx, 1) = Grid.grid_mass(node_idx) * fixed_value;
+                    end
+                end
             end
             
             % 应用y方向固定边界
-            if ~isempty(Grid.Fixed_Vy)
-                fixed_y_nodes = Grid.Fixed_Vy(:, 1);
-                fixed_y_values = Grid.Fixed_Vy(:, 2);
-                Grid.grid_velocity(fixed_y_nodes, 2) = fixed_y_values;
-                Grid.grid_momentum(fixed_y_nodes, 2) = Grid.grid_mass(fixed_y_nodes) .* fixed_y_values;
+            if ~isempty(Grid.Fixed_Vy) && size(Grid.Fixed_Vy, 1) > 1
+                for k = 1:size(Grid.Fixed_Vy, 1)
+                    node_idx = Grid.Fixed_Vy(k, 1);
+                    fixed_value = Grid.Fixed_Vy(k, 2);
+                    if node_idx <= Grid.grid_node_num
+                        Grid.grid_velocity(node_idx, 2) = fixed_value;
+                        Grid.grid_momentum(node_idx, 2) = Grid.grid_mass(node_idx) * fixed_value;
+                    end
+                end
             end
         end
 

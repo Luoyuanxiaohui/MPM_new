@@ -48,10 +48,13 @@ simulation = MPM_Simulation();
 simulation.dtime = 1e-4;                  % 时间步长
 simulation.target_total_time = 10;       % 目标总时间
 simulation.gravity = [0, -9.8];           % 重力加速度
-simulation.boundary_type = 'bounce';      % 边界类型
+simulation.boundary_type = 'fixed';       % 边界类型（固定边界）
 simulation.solver_type = 'explicit';      % 求解器类型
-Grid.damping_coefficient = 0.2;    % 人工阻尼系数 (0.0-1.0)
+Grid.damping_coefficient = 0.3;    % 人工阻尼系数 (0.0-1.0)，增加阻尼抑制初始振荡
 simulation.mapping_type = 'standard';    % 映射策略类型
+simulation.enable_CFL = true;             % 启用CFL条件自动调整时间步长
+simulation.CFL_number = 0.1;              % CFL数
+simulation.cfl_output_interval = 200;     % CFL信息输出间隔 (每200步输出一次)
 fprintf('   模拟控制器创建完成\n');
 
 % 阻尼系数说明：
@@ -66,8 +69,10 @@ fprintf('5. 设置边界条件...\n');
 % 预计算边界节点索引
 Grid = Boundary_Conditions.precompute_boundary_indices(Grid, 3);  % 边界厚度3个网格单元
 
-% 设置左边界条件：固定左边界（x和y方向都固定为0）
-Grid = Boundary_Conditions.set_boundary(Grid, 'left', [1, 1], [0, 0], particle_region);
+% 设置左边界条件：固定左边界中间部分（x和y方向都固定为0）
+% 避免边界质点应力异常，只固定y方向中间部分
+boundary_coords = [0, 0, particle_region(3), particle_region(4)];  % [xmin, xmax, ymin, ymax]
+Grid = Boundary_Conditions.set_boundary(Grid, 'left', [1, 1], [0, 0], boundary_coords);
 fprintf('   边界条件设置完成\n');
 
 %% 6. 显示初始状态并初始化实时动画
@@ -128,6 +133,7 @@ sim_config.total_time = simulation.target_total_time;
 sim_config.save_interval = 100;      % 每500步保存一次结果
 sim_config.progress_interval = 50;   % 每50步输出一次进度
 sim_config.plot_interval = 100;      % 每100步更新一次云图
+sim_config.cfl_output_interval = 200; % 每200步输出一次CFL信息
 sim_config.enable_realtime_animation = true; % 启用实时动画
 sim_config.h_fig = h_fig;
 sim_config.h_ax = h_ax;

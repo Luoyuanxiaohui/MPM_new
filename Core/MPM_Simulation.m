@@ -10,6 +10,7 @@ classdef MPM_Simulation
         gravity = [0.0, -9.8];  % 重力加速度
         enable_CFL = false;     % CFL条件开关 (默认关闭)
         CFL_number = 0.1;       % CFL数 (默认0.1)
+        cfl_output_interval = 100; % CFL信息输出间隔 (默认100步)
 
         % 性能统计
         performance_stats = struct(); % 性能统计信息
@@ -102,6 +103,7 @@ classdef MPM_Simulation
             %       'mapping_type' - 映射策略类型
             %       'enable_CFL' - CFL条件开关
             %       'CFL_number' - CFL数
+            %       'cfl_output_interval' - CFL输出间隔
             %
             % 输出参数:
             %   obj - 更新后的MPM_Simulation对象
@@ -129,11 +131,13 @@ classdef MPM_Simulation
                             obj.enable_CFL = param_value;
                         case 'CFL_number'
                             obj.CFL_number = param_value;
+                        case 'cfl_output_interval'
+                            obj.cfl_output_interval = param_value;
                         otherwise
                             warning('未知参数: %s', param_name);
+                        end
                     end
                 end
-        end
     
         %% # CFL条件计算方法
         function [cfl_dtime, max_velocity, wave_speed] = compute_CFL_condition(obj, Grid, Particle)
@@ -189,8 +193,8 @@ classdef MPM_Simulation
                 cfl_dtime = obj.CFL_number * h / wave_speed;
             end
 
-            % 只在CFL打开或需要调整时输出CFL条件信息
-            if obj.enable_CFL || obj.dtime > cfl_dtime
+            % 只在CFL打开且需要调整时输出CFL条件信息
+            if obj.enable_CFL && obj.dtime > cfl_dtime
                 fprintf('CFL条件检查: 网格尺寸=%.6f, 最大速度=%.6f, 波速=%.6f, CFL时间步长=%.6e\n', ...
                     h, max_velocity, wave_speed, cfl_dtime);
             end
@@ -277,6 +281,7 @@ classdef MPM_Simulation
             %       save_interval: 保存间隔 (默认: 1000)
             %       progress_interval: 进度输出间隔 (默认: 100)
             %       plot_interval: 云图更新间隔 (默认: 500)
+            %       cfl_output_interval: CFL输出间隔 (默认: 100)
             %       enable_realtime_animation: 启用实时动画 (默认: false)
             %       h_fig: figure句柄 (默认: [])
             %       h_ax: axes句柄 (默认: [])
@@ -308,6 +313,7 @@ classdef MPM_Simulation
             save_interval = config.save_interval;
             progress_interval = config.progress_interval;
             plot_interval = config.plot_interval;
+            cfl_output_interval = config.cfl_output_interval;
             enable_realtime_animation = config.enable_realtime_animation;
             h_fig = config.h_fig;
             h_ax = config.h_ax;
@@ -363,6 +369,12 @@ classdef MPM_Simulation
                     obj.dtime = cfl_dtime;
                     % 重新计算总步数
                     total_steps = round(total_time / obj.dtime);
+                    
+                    % 按指定间隔输出CFL信息
+                    if rem(step, cfl_output_interval) == 0
+                        fprintf('CFL条件: 网格尺寸=%.6f, 最大速度=%.6f, 波速=%.6f, CFL时间步长=%.6e\n', ...
+                            min(Grid.grid_size), max_velocity, wave_speed, cfl_dtime);
+                    end
                 else
                     % 情况2：CFL关闭 - 安全检查
                     if obj.dtime > cfl_dtime
@@ -480,6 +492,9 @@ classdef MPM_Simulation
             end
             if ~isfield(config, 'particle_region')
                 config.particle_region = [];
+            end
+            if ~isfield(config, 'cfl_output_interval')
+                config.cfl_output_interval = 100;  % 默认每100步输出一次CFL信息
             end
             if ~isfield(config, 'output_dir')
                 config.output_dir = './output';
