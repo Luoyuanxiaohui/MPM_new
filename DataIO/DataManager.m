@@ -1,3 +1,13 @@
+% 数据管理器类
+% 实现MPM方法中模拟数据的保存、加载和管理
+% 负责HDF5文件操作和数据导出功能
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月4日
+% ================================================================
+
 classdef DataManager
     %% # 数据管理器类 - 负责模拟数据的保存、加载和管理
     % 这个类专门处理与数据相关的操作，与求解器逻辑分离
@@ -200,8 +210,47 @@ classdef DataManager
                 output_dir = DataManager.DEFAULT_OUTPUT_DIR;
             end
 
-            % 这里可以扩展为从配置文件读取
-            save_interval = DataManager.DEFAULT_SAVE_INTERVAL;
+            filename = fullfile(output_dir, DataManager.HDF5_FILENAME);
+            
+            if ~exist(filename, 'file')
+                save_interval = DataManager.DEFAULT_SAVE_INTERVAL;
+                return;
+            end
+
+            % 尝试从HDF5文件检测实际的保存间隔
+            try
+                % 获取所有时间步组
+                info = h5info(filename);
+                timestep_groups = {};
+                for i = 1:length(info.Groups)
+                    group_name = info.Groups(i).Name;
+                    if startsWith(group_name, '/timestep_')
+                        timestep_groups{end+1} = group_name;
+                    end
+                end
+                
+                if length(timestep_groups) >= 2
+                    % 从组名提取步数
+                    steps = [];
+                    for i = 1:length(timestep_groups)
+                        step_str = extractAfter(timestep_groups{i}, '/timestep_');
+                        steps(end+1) = str2double(step_str);
+                    end
+                    steps = sort(steps);
+                    
+                    % 计算保存间隔
+                    if length(steps) >= 2
+                        intervals = diff(steps);
+                        save_interval = min(intervals); % 取最小间隔
+                    else
+                        save_interval = DataManager.DEFAULT_SAVE_INTERVAL;
+                    end
+                else
+                    save_interval = DataManager.DEFAULT_SAVE_INTERVAL;
+                end
+            catch
+                save_interval = DataManager.DEFAULT_SAVE_INTERVAL;
+            end
         end
 
         %% # 清理输出目录
@@ -271,13 +320,17 @@ classdef DataManager
 
             % 读取所有时间步数据
             saved_steps = DataManager.get_saved_timesteps(output_dir);
-            simulation_data.timesteps = struct();
+            simulation_data.timesteps = [];
 
             for i = 1:length(saved_steps)
                 step = saved_steps(i);
                 step_data = DataManager.load_timestep_data(step, output_dir);
                 if ~isempty(step_data)
-                    simulation_data.timesteps(i) = step_data;
+                    if isempty(simulation_data.timesteps)
+                        simulation_data.timesteps = step_data;
+                    else
+                        simulation_data.timesteps(i) = step_data;
+                    end
                 end
             end
 

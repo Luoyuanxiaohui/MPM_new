@@ -1,3 +1,13 @@
+% 路径设置脚本
+% 实现MPM项目所有模块路径的统一管理
+% 确保所有核心类和工具类都能正确加载
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月4日
+% ================================================================
+
 function setup_paths()
 %% # 路径设置脚本 - 确保所有模块都能正确加载
 % 运行此脚本以添加所有必要的路径
@@ -45,9 +55,15 @@ files_to_check = {
     'Materials/Constitutive_Model_Factory.m',
     'Materials/Material_Parameters.m',
     'Visualization/PlotConfig.m',
-    'Utilities/ShapeFunctions/ShapeFunction_2D.m',
-    'Utilities/Mapping/P2G_Mapping.m',
-    'Utilities/Mapping/G2P_Mapping.m',
+    'Utilities/ShapeFunctions/ShapeFunction_Base.m',
+    'Utilities/ShapeFunctions/Standard_ShapeFunction.m',
+    'Utilities/ShapeFunctions/BsplineLinear_ShapeFunction.m',
+    'Utilities/ShapeFunctions/BsplineQuadratic_ShapeFunction.m',
+    'Utilities/ShapeFunctions/GIMP_ShapeFunction.m',
+    'Utilities/ShapeFunctions/ShapeFunction_Factory.m',
+    'Utilities/Mapping/Standard_Mapping.m',
+    'Utilities/Mapping/APIC_Mapping.m',
+    'Utilities/Mapping/Mapping_Factory.m',
     'Utilities/Boundary/Boundary_Conditions.m',
     'DataIO/DataManager.m',
     'Solvers/MPM_Explicit_Solver_2D.m',

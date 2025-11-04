@@ -1,6 +1,14 @@
+% MPM模拟控制器类
+% 实现MPM模拟流程管理和求解器控制
+% 基于MPM方法的模拟流程管理
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月4日
+% ================================================================
 classdef MPM_Simulation
     %% # MPM模拟控制器类 - 主控制器，专注于模拟流程管理
-    % 这个类负责管理整个模拟流程
     
     properties (SetAccess = public, GetAccess = public)
         % 时间控制参数
@@ -348,7 +356,7 @@ classdef MPM_Simulation
                     h_particles = Particle.show_value(Particle.particle_stress(:, 1), Grid.grid_limits);
                     Grid.show_grid();
                     Grid.show_boundary();
-                    PlotConfig.apply_colormap();
+                    PlotConfig.apply_colormap(gca);
                     colorbar;
                     % 设置初始标题
                     title_text = ['Time = ', num2str(0, '%.4f'), ' s, Step = 0'];
@@ -397,8 +405,8 @@ classdef MPM_Simulation
                 % 定期输出进度（按指定间隔或每1%进度）
                 if rem(step, progress_interval) == 0 || rem(step, max(1, round(total_steps/100))) == 0
                     progress = step / total_steps * 100;
-                    fprintf('进度: %.1f%% (步数: %d/%d, 时间: %.4f s, 时间步长: %.6e)\n', ...
-                        progress, step, total_steps, obj.total_time, obj.dtime);
+                    fprintf('进度: %.1f%% (步数: %d/%d, 时间: %.4f s, 时间步长: %.6e, CPU成本: %.4f s)\n', ...
+                        progress, step, total_steps, obj.total_time, obj.dtime, step_time);
                 end
 
                 % 更新实时动画

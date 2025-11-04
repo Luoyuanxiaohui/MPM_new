@@ -287,6 +287,9 @@ classdef Standard_Mapping
                 displacement_gradient = displacement_gradients(:,:,p);
                 strain_increment_tensor = 0.5 * (displacement_gradient + displacement_gradient');  % 对称化位移梯度
                 Particle.particle_strain_increment(p, :) = [strain_increment_tensor(1,1), strain_increment_tensor(2,2), strain_increment_tensor(1,2)];
+                
+                % 更新总应变: ε^{t+Δt} = ε^t + Δε
+                Particle.particle_strain(p, :) = Particle.particle_strain(p, :) + Particle.particle_strain_increment(p, :);
             end
 
             performance_time = toc;

@@ -1,5 +1,14 @@
+% 弹塑性本构模型类
+% 实现弹塑性材料本构模型计算
+% 基于MPM方法的弹塑性本构模型实现
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月4日
+% ================================================================
 classdef Elastoplastic_Model < Constitutive_Model_Base
-    %% # 弹塑性本构模型
+    %% # 弹塑性本构模型 - 弹塑性材料应力计算
     properties (SetAccess = protected)
         model_name = 'Elastoplastic';
         model_type = 2;

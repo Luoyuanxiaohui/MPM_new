@@ -1,5 +1,15 @@
+% 梁模型测试脚本
+% 实现MPM梁模型的完整测试流程
+% 包括网格创建、质点生成、材料设置、边界条件、实时动画和模拟运行
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月4日
+% ================================================================
+
 function Test_Beam_New()
-%% # 测试梁模型 - 使用新的类结构
+%% # 测试梁模型
 clear; clc;
 
 % 设置路径 - setup_paths在上一级文件夹中
@@ -29,7 +39,7 @@ fprintf('   质点创建完成: %d 个质点\n', Particle.particles_num);
 %% 3. 设置材料参数
 fprintf('3. 设置材料参数...\n');
 E = 1e7;                  % 杨氏模量
-nu = 0.2;                 % 泊松比
+nu = 0.3;                 % 泊松比
 rho = 1000;               % 密度
 
 % 使用新的材料参数管理
@@ -50,7 +60,7 @@ simulation.target_total_time = 10;        % 目标总时间
 simulation.gravity = [0, -9.8];           % 重力加速度
 simulation.boundary_type = 'fixed';       % 边界类型（固定边界）
 simulation.solver_type = 'explicit';      % 求解器类型
-Grid.damping_coefficient = 0.3;           % 人工阻尼系数 (0.0-1.0)，增加阻尼抑制初始振荡
+Grid.damping_coefficient = 0.9;           % 人工阻尼系数 (0.0-1.0)，增加阻尼抑制初始振荡
 simulation.mapping_type = 'apic';         % 映射策略类型
 simulation.enable_CFL = true;             % 启用CFL条件自动调整时间步长
 simulation.CFL_number = 0.1;              % CFL数
@@ -98,7 +108,7 @@ h_initial = plot(x_rect, y_rect, 'k--', 'LineWidth', PlotConfig.get_boundary_lin
 h_particles = Particle.show_value(Particle.particle_stress(:, 1), Grid.grid_limits);
 Grid.show_grid();
 Grid.show_boundary();
-PlotConfig.apply_colormap();
+PlotConfig.apply_colormap(gca);
 colorbar;
 
 % 添加图例

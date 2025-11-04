@@ -1,3 +1,13 @@
+% MPM显式求解器
+% 实现MPM方法的显式时间积分求解器
+% 基于Zhou2025论文的MPM算法实现
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月4日
+% ================================================================
+
 function [Grid, Particle, solver] = MPM_Explicit_Solver_2D(Grid, Particle, solver, mapping_type)
 % MPM_Explicit_Solver_2D - MPM显式求解器
 %

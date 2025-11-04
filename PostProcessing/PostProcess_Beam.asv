@@ -1,0 +1,190 @@
+% 梁模型后处理脚本
+% 实现MPM梁模型的后处理和可视化功能
+% 与实时动画保持一致，简化输出，只保留关键物理量
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月4日
+% ================================================================
+
+function PostProcess_Beam()
+%% # 梁模型后处理脚本 - 优化版本
+% 与Test_Beam_New()实时动画保持一致，简化输出
+% 只保留应力、应变、速度的最终云图和应力动画
+clc
+
+% 开始计时
+tic;
+fprintf('=== 梁模型后处理 (优化版本) ===\n\n');
+
+%% 1. 设置路径
+fprintf('1. 设置路径...\n');
+setup_paths();
+
+%% 2. 检查输出目录
+input_dir = './output';
+if ~exist(input_dir, 'dir')
+    error('输出目录不存在，请先运行模拟。目录: %s', input_dir);
+end
+
+fprintf('   使用输入目录: %s\n', input_dir);
+
+%% 3. 创建后处理输出目录结构
+after_processing_dir = sprintf('%s/after_processing', input_dir);
+if ~exist(after_processing_dir, 'dir')
+    mkdir(after_processing_dir);
+end
+
+% 创建图片文件夹
+images_dir = sprintf('%s/images', after_processing_dir);
+if ~exist(images_dir, 'dir')
+    mkdir(images_dir);
+end
+
+% 创建动画文件夹
+animations_dir = sprintf('%s/animations', after_processing_dir);
+if ~exist(animations_dir, 'dir')
+    mkdir(animations_dir);
+end
+
+fprintf('   后处理结果将保存到: %s\n', after_processing_dir);
+fprintf('   图片保存到: %s\n', images_dir);
+fprintf('   动画保存到: %s\n', animations_dir);
+
+%% 4. 检查HDF5文件
+h5_file = sprintf('%s/mpm_simulation.h5', input_dir);
+if ~exist(h5_file, 'file')
+    error('HDF5文件不存在，请先运行模拟。文件路径: %s', h5_file);
+end
+
+% 复制HDF5文件到后处理目录
+h5_file_dest = sprintf('%s/mpm_simulation.h5', after_processing_dir);
+if ~strcmp(h5_file, h5_file_dest)
+    copyfile(h5_file, h5_file_dest);
+    fprintf('   已复制HDF5文件到: %s\n', h5_file_dest);
+end
+
+%% 5. 从HDF5文件读取网格信息
+fprintf('2. 读取网格信息...\n');
+try
+    grid_limits = h5read(h5_file, '/metadata/grid_limits');
+    grid_size = h5read(h5_file, '/metadata/grid_size');
+    particles_num = h5read(h5_file, '/metadata/particles_num');
+    total_steps = h5read(h5_file, '/metadata/total_steps');
+
+    % 创建网格对象用于绘图
+    Grid = Grid_2D(grid_size, grid_limits);
+    fprintf('   网格信息读取成功: %d x %d 网格节点\n', Grid.gridnum_x+1, Grid.gridnum_y+1);
+    fprintf('   质点数量: %d\n', particles_num);
+    fprintf('   总步数: %d\n', total_steps);
+catch ME
+    error('无法读取HDF5文件中的网格信息: %s', ME.message);
+end
+
+%% 6. 获取保存的时间步信息
+fprintf('3. 检测保存的时间步...\n');
+saved_steps = DataManager.get_saved_timesteps(input_dir);
+if isempty(saved_steps)
+    error('没有找到保存的时间步数据，请检查模拟是否成功运行');
+end
+save_interval = DataManager.get_save_interval(input_dir);
+fprintf('   保存间隔: %d 步\n', save_interval);
+fprintf('   保存的时间步: %d 个\n', length(saved_steps));
+fprintf('   时间步范围: %d - %d\n', min(saved_steps), max(saved_steps));
+
+%% 7. 批量绘制物理量云图
+fprintf('4. 批量绘制物理量云图...\n');
+try
+    final_step = max(saved_steps);
+    
+    % 先加载最终时间步数据
+    final_data = DataManager.load_timestep_data(final_step, input_dir);
+    if isempty(final_data)
+        fprintf('   警告: 无法加载最终时间步 %d 的数据\n', final_step);
+    else
+        % 定义要绘制的物理量列表 - 与实时动画保持一致
+        field_list = {
+            'stress_xx', 'Stress XX';
+            'strain_xx', 'Strain XX';
+            'velocity_y', 'Velocity Y'
+        };
+        
+        % 批量绘制云图 - 使用已加载的数据
+        for i = 1:size(field_list, 1)
+            field_name = field_list{i, 1};
+            field_desc = field_list{i, 2};
+            
+            try
+                Visualizer.plot_timestep_cloud_with_data(final_step, field_name, Grid, input_dir, final_data);
+                fprintf('   %s云图绘制完成\n', field_desc);
+            catch ME
+                fprintf('   警告: %s云图绘制失败: %s\n', field_desc, ME.message);
+            end
+        end
+        fprintf('   批量云图绘制完成\n');
+    end
+catch ME
+    fprintf('   警告: 批量绘制云图失败: %s\n', ME.message);
+end
+
+%% 8. 批量生成动画
+fprintf('5. 批量生成动画...\n');
+try
+    % 定义要生成动画的物理量列表 - 与实时动画保持一致
+    animation_fields = {
+        'stress_xx', 'Stress XX';
+        'strain_xx', 'Strain XX';
+        'velocity_y', 'Velocity Y'
+    };
+    
+    % 批量生成动画
+    for i = 1:size(animation_fields, 1)
+        field_name = animation_fields{i, 1};
+        field_desc = animation_fields{i, 2};
+        
+        try
+            fprintf('   正在生成%s动画...\n', field_desc);
+            Visualizer.generate_animation(field_name, Grid, input_dir, 10);
+            fprintf('   %s动画生成完成\n', field_desc);
+        catch ME
+            fprintf('   警告: %s动画生成失败: %s\n', field_desc, ME.message);
+        end
+    end
+    fprintf('   批量动画生成完成\n');
+catch ME
+    fprintf('   警告: 批量生成动画失败: %s\n', ME.message);
+end
+
+%% 9. 绘制中性轴变形曲线
+fprintf('6. 绘制中性轴变形曲线...\n');
+try
+    % 创建一个空的Particle对象用于中性轴变形计算
+    Particle = Particle_2D();
+    
+    % 选择关键时间步：初始、1/4、1/2、3/4、最终
+    if ~isempty(saved_steps)
+        total_steps = length(saved_steps);
+        key_indices = [1, max(1, floor(total_steps/4)), floor(total_steps/2), ...
+                      min(total_steps, floor(3*total_steps/4)), total_steps];
+        selected_steps = saved_steps(key_indices);
+        fprintf('   使用关键时间步: %s\n', mat2str(selected_steps));
+    else
+        selected_steps = [];
+    end
+    
+    Visualizer.plot_neutral_axis_deformation(Grid, Particle, input_dir, selected_steps);
+    fprintf('   中性轴变形曲线绘制完成\n');
+catch ME
+    fprintf('   警告: 无法绘制中性轴变形曲线: %s\n', ME.message);
+end
+
+fprintf('\n=== 后处理完成 ===\n');
+fprintf('所有后处理结果已保存到 %s 目录中\n', after_processing_dir);
+fprintf('生成的文件包括:\n');
+fprintf('  - 应力、应变、速度云图\n');
+fprintf('  - 应力动画\n');
+fprintf('  - 中性轴变形曲线\n');
+
+close all
+end

@@ -1,3 +1,12 @@
+% 二维质点类
+% 实现二维质点物理量管理和更新
+% 基于MPM方法的质点物理量管理
+%
+% 作者: Zi-Qi Luo
+% 学校: 南京大学
+% 创建时间: 2025年10月 写于香港理工大学深圳研究院
+% 最后更新时间: 2025年11月4日
+% ================================================================
 classdef Particle_2D
     %% # 二维质点类 - 质点物理量管理
     properties (SetAccess = public, GetAccess = public)
@@ -266,7 +275,7 @@ classdef Particle_2D
             end
 
             % 颜色映射 - 使用统一配置
-            PlotConfig.apply_colormap();
+            PlotConfig.apply_colormap(gca);
             colorbar;
             box on;
         end
@@ -305,7 +314,7 @@ classdef Particle_2D
             ylim(grid_limits(3:4));
 
             % 颜色映射 - 使用统一配置
-            PlotConfig.apply_colormap();
+            PlotConfig.apply_colormap(gca);
             colorbar;
             box on;
         end
