@@ -27,6 +27,19 @@ https://doi.org/10.1016/j.cma.2025.117734
 
 **关键词：** 物质点法；不规则Dirichlet边界条件；接触；显式罚函数法；FEM-MPM耦合
 
+## 快速开始
+
+### 运行示例
+```matlab
+% 运行梁模型测试
+Test_Beam_New();
+```
+
+### 验证工具
+- **形函数测试**: [`Test_ShapeFunctions.m`](Test_ShapeFunctions.m) - 验证所有形函数实现
+- **FEM对比**: [`Compare_FEM_MPM.m`](PostProcessing/Compare_FEM_MPM.m) - 与有限元结果对比
+- **性能分析**: 内置性能统计和优化建议
+
 ## 系统架构
 
 ### 核心模块
@@ -44,21 +57,7 @@ https://doi.org/10.1016/j.cma.2025.117734
 - ✅ **形函数工厂**: 统一管理形函数创建
 - ✅ **材料工厂**: 统一管理材料模型创建
 
-## 形函数系统重构说明
-
-### 坐标系统转换
-本项目基于参考代码重构了形函数系统，采用统一的坐标转换策略：
-
-**当前系统坐标定义：**
-- `base_all = floor(Xp_all - 0.5)` - 基坐标
-- `fx_all = Xp_all - base_all` - 归一化坐标，范围 [0, 1]
-
-**参考代码坐标系统：**
-- `base = ceil(Xp - 0.5)` - 基坐标  
-- `fx = Xp - base + 1.0` - 归一化坐标，范围 [1, 2]
-
-**关键转换公式：**
-- `fx_reference = fx_current + 1.0`
+## 形函数系统
 
 ### 支持的形函数类型
 
@@ -69,6 +68,12 @@ https://doi.org/10.1016/j.cma.2025.117734
 #### 9节点形函数 (偏移范围 [1, 3])  
 - `bspline_quadratic` - 二次B样条形函数
 - `gimp` - GIMP形函数 (广义插值物质点法)
+
+### 形函数验证结果
+所有形函数均已通过严格测试：
+- ✅ **权重归一化**: 所有节点权重和=1.0
+- ✅ **梯度连续性**: 梯度计算正确连续
+- ✅ **坐标转换**: 与参考代码一致
 
 ## 使用方法
 
@@ -112,6 +117,25 @@ simulation.mapping_type = 'standard';
 simulation.mapping_type = 'apic';
 ```
 
+## 验证与调试
+
+### 形函数验证
+运行形函数测试程序验证实现正确性：
+```matlab
+Test_ShapeFunctions();
+```
+
+### 性能分析
+系统内置性能统计，包括：
+- 各模块计算时间占比
+- 内存使用分析
+- 优化建议
+
+### FEM对比验证
+```matlab
+Compare_FEM_MPM();
+```
+
 ## 项目结构
 ```
 MPM_Simulation/
@@ -145,9 +169,11 @@ MPM_Simulation/
 ├── Example/                # 示例
 │   └── Test_Beam_New.m
 ├── PostProcessing/         # 后处理
-│   └── PostProcess_Beam.m
-└── Visualization/          # 可视化
+│   ├── PostProcess_Beam.m
+│   └── Compare_FEM_MPM.m
+├── Visualization/          # 可视化
     └── Visualizer.m
+
 ```
 
 ## 技术特点
@@ -157,7 +183,22 @@ MPM_Simulation/
 3. **坐标系统兼容**: 基于参考代码重构，确保计算精度
 4. **多种形函数支持**: 从线性到高阶形函数，满足不同精度需求
 5. **完整MPM流程**: 包含质点到网格、网格更新、网格到质点的完整流程
+6. **验证工具**: 内置形函数验证和FEM对比工具
 
 ## 运行要求
 - MATLAB R2020a 或更高版本
 - 推荐使用支持MATLAB的图形界面进行可视化
+
+## 开发状态
+- ✅ 核心MPM框架完成
+- ✅ 多种形函数实现和验证
+- ✅ 性能分析和优化
+- ✅ FEM对比验证框架
+- 🔄 APIC映射优化调试
+
+## 贡献指南
+欢迎提交问题和改进建议！主要关注：
+1. 形函数实现的正确性验证
+2. 映射策略的优化
+3. 性能提升
+4. 新功能扩展

@@ -126,7 +126,7 @@ classdef APIC_Mapping
                     % zhou(2025)公式108-2
                     Bp = reshape(Particle.particle_Bmatrix(p, :), [2, 2]);
                     if det(D) > 1e-12  % 避免奇异矩阵
-                        C = Bp / D * particle_mass(p);  % 乘以质量，与参考代码一致
+                        C = Bp / D ;  % 等价于 C = Bp * inv(D)
                     else
                         C = zeros(2, 2);
                     end
@@ -151,8 +151,8 @@ classdef APIC_Mapping
                     % 向量化计算总速度映射
                     % 使用总速度进行映射 - 参考代码实现方式:
                     % 质点速度部分乘以质量，仿射速度场部分不乘以质量
-                    velocity_x = valid_weights .* (particle_mass(p) * p_velocity(1)) + valid_weights .* v_APIC_all(:,1);
-                    velocity_y = valid_weights .* (particle_mass(p) * p_velocity(2)) + valid_weights .* v_APIC_all(:,2);
+                    velocity_x = valid_weights .* (particle_mass(p) * p_velocity(1)) + valid_weights .* v_APIC_all(:,1)* particle_mass(p); % 注意这里的乘法顺序
+                    velocity_y = valid_weights .* (particle_mass(p) * p_velocity(2)) + valid_weights .* v_APIC_all(:,2)* particle_mass(p); 
 
                     % 动量映射到网格 - 公式: m_I v_I = ∑_p N_Ip m_p v_total
                     % zhou(2025)公式16
