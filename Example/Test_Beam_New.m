@@ -56,7 +56,7 @@ material.display_info();
 fprintf('4. 创建模拟控制器...\n');
 simulation = MPM_Simulation();
 simulation.dtime = 4e-4;                  % 时间步长
-simulation.target_total_time = 0.1;        % 目标总时间
+simulation.target_total_time = 20;        % 目标总时间
 simulation.gravity = [0, -9.8];           % 重力加速度
 simulation.boundary_type = 'fixed';       % 边界类型（固定边界）
 simulation.solver_type = 'explicit';      % 求解器类型

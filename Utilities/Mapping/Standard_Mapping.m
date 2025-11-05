@@ -52,7 +52,6 @@ classdef Standard_Mapping
             % 预计算形状函数偏移范围（避免重复计算）
             [offset_start, offset_end] = shape_func.get_offset_range();
             offset_range = offset_start:offset_end;
-            num_offsets = length(offset_range)^2;
 
             % 性能优化：预计算所有质点的有效索引和权重
             % 使用向量化操作减少循环开销
@@ -67,11 +66,10 @@ classdef Standard_Mapping
                 % 直接使用应力分量，避免构建完整张量
                 stress_tensor = [stress_xx(p), stress_xy(p); stress_xy(p), stress_yy(p)];
 
-                % 预计算当前质点的所有有效索引 - 预分配内存
-                valid_indices = zeros(num_offsets, 1);
-                valid_weights = zeros(num_offsets, 1);
-                valid_gradients = zeros(num_offsets, 2);
-                valid_count = 0;
+                % 使用动态数组，避免过度预分配
+                valid_indices = [];
+                valid_weights = [];
+                valid_gradients = [];
 
                 idx = 1;
                 for i = offset_range
@@ -85,21 +83,17 @@ classdef Standard_Mapping
                         if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
                             index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
                             if index_whole <= Grid.grid_node_num
-                                valid_count = valid_count + 1;
-                                valid_indices(valid_count) = index_whole;
-                                valid_weights(valid_count) = weight;
-                                valid_gradients(valid_count, :) = grad_weight;
+                                valid_indices = [valid_indices; index_whole];
+                                valid_weights = [valid_weights; weight];
+                                valid_gradients = [valid_gradients; grad_weight];
                             end
                         end
                         idx = idx + 1;
                     end
                 end
 
-                % 截断到实际有效数量
-                if valid_count > 0
-                    valid_indices = valid_indices(1:valid_count);
-                    valid_weights = valid_weights(1:valid_count);
-                    valid_gradients = valid_gradients(1:valid_count, :);
+                % 处理有效节点
+                if ~isempty(valid_indices)
 
                     % 批量处理有效节点 - 向量化优化
                     % zhou(2025)公式16
@@ -201,16 +195,14 @@ classdef Standard_Mapping
             % 预计算形状函数偏移范围（避免重复计算）
             [offset_start, offset_end] = shape_func.get_offset_range();
             offset_range = offset_start:offset_end;
-            num_offsets = length(offset_range)^2;
 
             % 预计算所有质点的有效索引和权重 - 向量化优化
             for p = 1:particles_num
                 base = base_all(p, :);
 
-                % 预计算当前质点的所有有效索引和权重
-                valid_indices = zeros(num_offsets, 1);
-                valid_weights = zeros(num_offsets, 1);
-                valid_count = 0;
+                % 使用动态数组，避免过度预分配
+                valid_indices = [];
+                valid_weights = [];
 
                 % 使用预计算的形函数权重
                 idx = 1;
@@ -224,21 +216,16 @@ classdef Standard_Mapping
                         if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
                             index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
                             if index_whole <= Grid.grid_node_num
-                                valid_count = valid_count + 1;
-                                valid_indices(valid_count) = index_whole;
-                                valid_weights(valid_count) = weight;
+                                valid_indices = [valid_indices; index_whole];
+                                valid_weights = [valid_weights; weight];
                             end
                         end
                         idx = idx + 1;
                     end
                 end
 
-                % 截断到实际有效数量
-                valid_indices = valid_indices(1:valid_count);
-                valid_weights = valid_weights(1:valid_count);
-
                 % 批量处理有效节点 - 向量化优化版本
-                if valid_count > 0
+                if ~isempty(valid_indices)
                     % 预计算网格物理量 - 一次性获取
                     grid_velocities = Grid.grid_velocity(valid_indices, :);
                     grid_accelerations = Grid.grid_acceleration(valid_indices, :);
@@ -251,8 +238,9 @@ classdef Standard_Mapping
 
                     % 向量化计算位移梯度
                     displacement_gradient = zeros(2, 2);
+                    num_valid = length(valid_indices);
                     local_idx = 1;
-                    for k = 1:valid_count
+                    for k = 1:num_valid
                         % 获取形函数梯度
                         grad_weight = squeeze(weight_gradient_table(p, local_idx, :))';
 
