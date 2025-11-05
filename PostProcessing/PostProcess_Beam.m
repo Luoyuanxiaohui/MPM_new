@@ -106,7 +106,10 @@ try
         % 定义要绘制的物理量列表 - 与实时动画保持一致
         field_list = {
             'stress_xx', 'Stress XX';
+            'stress_yy', 'Stress YY';
             'strain_xx', 'Strain XX';
+            'strain_yy', 'Strain YY';
+            'velocity_x', 'Velocity X';
             'velocity_y', 'Velocity Y'
             };
 
@@ -116,7 +119,7 @@ try
             field_desc = field_list{i, 2};
 
             try
-                Visualizer.plot_timestep_cloud_with_data(final_step, field_name, Grid, input_dir, final_data);
+                Visualizer.plot_timestep_cloud(final_step, field_name, Grid, input_dir, final_data);
                 fprintf('   %s云图绘制完成\n', field_desc);
             catch ME
                 fprintf('   警告: %s云图绘制失败: %s\n', field_desc, ME.message);
@@ -133,10 +136,13 @@ fprintf('5. 批量生成动画...\n');
 try
     % 定义要生成动画的物理量列表 - 与实时动画保持一致
     animation_fields = {
-        'stress_xx', 'Stress XX';
-        'strain_xx', 'Strain XX';
-        'velocity_y', 'Velocity Y'
-        };
+            'stress_xx', 'Stress XX';
+            'stress_yy', 'Stress YY';
+            'strain_xx', 'Strain XX';
+            'strain_yy', 'Strain YY';
+            'velocity_x', 'Velocity X';
+            'velocity_y', 'Velocity Y'
+            };
 
     % 批量生成动画
     for i = 1:size(animation_fields, 1)
@@ -162,10 +168,10 @@ try
     % 创建一个空的Particle对象用于中性轴变形计算
     Particle = Particle_2D();
 
-    % 选择间隔时间步：每10个时间步选择一个
+    % 选择间隔时间步：每100个时间步选择一个
     if ~isempty(saved_steps)
-        % 选择间隔时间步：初始、每10步、最终
-        step_interval = 1000;
+        % 选择间隔时间步：初始、每100步、最终
+        step_interval = 100;
         selected_steps = saved_steps(1:step_interval:end);
         % 确保包含最终时间步
         if selected_steps(end) ~= saved_steps(end)

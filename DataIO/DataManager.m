@@ -158,7 +158,6 @@ classdef DataManager
                 data.particle_F = h5read(filename, [step_group '/particle_F'])';
                 data.particle_J = h5read(filename, [step_group '/particle_J'])';
 
-                fprintf('时间步 %d 数据已加载 (维度: %dx%d)\n', step, size(data.particles_coord));
             catch ME
                 warning('无法读取时间步 %d 数据: %s', step, ME.message);
             end
@@ -186,19 +185,15 @@ classdef DataManager
                     group_name = info.Groups(i).Name;
                     if startsWith(group_name, '/timestep_')
                         step_str = extractAfter(group_name, '/timestep_');
-                        steps(end+1) = str2double(step_str);
+                        step_num = str2double(step_str);
+                        if ~isnan(step_num)
+                            steps(end+1) = step_num;
+                        end
                     end
                 end
                 saved_steps = sort(steps);
             catch
-                % 如果直接读取失败，使用原来的方法
-                try
-                    total_steps = h5read(filename, '/metadata/total_steps');
-                    save_interval = DataManager.get_save_interval(output_dir);
-                    saved_steps = save_interval:save_interval:total_steps;
-                catch
-                    % 忽略错误
-                end
+                saved_steps = [];
             end
         end
 

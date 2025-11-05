@@ -243,6 +243,10 @@ classdef Visualizer
                     continue;
                 end
 
+                % 确保使用正确的figure和axes
+                figure(h_fig);
+                axes(h_ax);
+
                 % 清除当前图窗内容但不重置图窗设置
                 cla(h_ax);
 
