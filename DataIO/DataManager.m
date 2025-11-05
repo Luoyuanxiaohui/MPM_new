@@ -5,7 +5,7 @@
 % 作者: Zi-Qi Luo
 % 学校: 南京大学
 % 创建时间: 2025年10月 写于香港理工大学深圳研究院
-% 最后更新时间: 2025年11月4日
+% 最后更新时间: 2025年11月5日
 % ================================================================
 
 classdef DataManager
@@ -59,7 +59,7 @@ classdef DataManager
                 h5create(filename, '/metadata/particles_num', 1);
                 h5write(filename, '/metadata/particles_num', Particle.particles_num);
 
-                % 保存初始质点坐标
+                % 保存初始质点坐标 - 使用转置确保维度一致性
                 h5create(filename, '/initial/particles_coord', size(Particle.particles_coord'));
                 h5write(filename, '/initial/particles_coord', Particle.particles_coord');
 
@@ -94,7 +94,7 @@ classdef DataManager
                 % 忽略错误
             end
 
-            % 保存时间步数据
+            % 保存时间步数据 - 使用转置确保维度一致性
             current_time = step * DataManager.get_solver_dtime(output_dir);
 
             h5create(filename, [step_group '/time'], 1);
@@ -124,7 +124,10 @@ classdef DataManager
                 h5write(filename, '/metadata/total_steps', max(total_steps, step));
             end
 
-            fprintf('时间步 %d 数据已保存\n', step);
+            % 减少输出频率，避免I/O阻塞
+            if rem(step, 100) == 0
+                fprintf('时间步 %d 数据已保存\n', step);
+            end
         end
 
         %% # 加载时间步数据
@@ -147,6 +150,7 @@ classdef DataManager
 
                 data.step = step;
                 data.time = h5read(filename, [step_group '/time']);
+                % 使用转置确保维度一致性
                 data.particles_coord = h5read(filename, [step_group '/particles_coord'])';
                 data.particle_velocity = h5read(filename, [step_group '/particle_velocity'])';
                 data.particle_stress = h5read(filename, [step_group '/particle_stress'])';
@@ -154,7 +158,7 @@ classdef DataManager
                 data.particle_F = h5read(filename, [step_group '/particle_F'])';
                 data.particle_J = h5read(filename, [step_group '/particle_J'])';
 
-                fprintf('时间步 %d 数据已加载\n', step);
+                fprintf('时间步 %d 数据已加载 (维度: %dx%d)\n', step, size(data.particles_coord));
             catch ME
                 warning('无法读取时间步 %d 数据: %s', step, ME.message);
             end
@@ -175,11 +179,26 @@ classdef DataManager
             end
 
             try
-                total_steps = h5read(filename, '/metadata/total_steps');
-                save_interval = DataManager.get_save_interval(output_dir);
-                saved_steps = save_interval:save_interval:total_steps;
+                % 直接从HDF5文件读取所有时间步组
+                info = h5info(filename);
+                steps = [];
+                for i = 1:length(info.Groups)
+                    group_name = info.Groups(i).Name;
+                    if startsWith(group_name, '/timestep_')
+                        step_str = extractAfter(group_name, '/timestep_');
+                        steps(end+1) = str2double(step_str);
+                    end
+                end
+                saved_steps = sort(steps);
             catch
-                % 忽略错误
+                % 如果直接读取失败，使用原来的方法
+                try
+                    total_steps = h5read(filename, '/metadata/total_steps');
+                    save_interval = DataManager.get_save_interval(output_dir);
+                    saved_steps = save_interval:save_interval:total_steps;
+                catch
+                    % 忽略错误
+                end
             end
         end
 
@@ -211,7 +230,7 @@ classdef DataManager
             end
 
             filename = fullfile(output_dir, DataManager.HDF5_FILENAME);
-            
+
             if ~exist(filename, 'file')
                 save_interval = DataManager.DEFAULT_SAVE_INTERVAL;
                 return;
@@ -228,7 +247,7 @@ classdef DataManager
                         timestep_groups{end+1} = group_name;
                     end
                 end
-                
+
                 if length(timestep_groups) >= 2
                     % 从组名提取步数
                     steps = [];
@@ -237,7 +256,7 @@ classdef DataManager
                         steps(end+1) = str2double(step_str);
                     end
                     steps = sort(steps);
-                    
+
                     % 计算保存间隔
                     if length(steps) >= 2
                         intervals = diff(steps);

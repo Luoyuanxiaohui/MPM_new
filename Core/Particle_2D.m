@@ -252,6 +252,17 @@ classdef Particle_2D
             %   使用统一配置显示质点云图，支持颜色映射
             hold on;
 
+            % 验证value参数格式
+            if isempty(value)
+                value = zeros(obj.particles_num, 1);
+            elseif length(value) ~= obj.particles_num
+                warning('value数组长度(%d)与质点数量(%d)不匹配，使用零值', length(value), obj.particles_num);
+                value = zeros(obj.particles_num, 1);
+            elseif size(value, 2) > 1
+                % 如果是多列数组，使用第一列
+                value = value(:, 1);
+            end
+
             % 使用统一配置的云图参数
             value_size = PlotConfig.get_value_size();
             value_edge_color = PlotConfig.get_value_edge_color();
@@ -317,6 +328,32 @@ classdef Particle_2D
             PlotConfig.apply_colormap(gca);
             colorbar;
             box on;
+        end
+
+        %% ## 更新绘图数据方法（用于实时动画优化）
+        function update_plot_data(obj, h_scatter, value, grid_limits)
+            % update_plot_data - 更新绘图数据（用于实时动画优化）
+            %
+            % 语法:
+            %   obj.update_plot_data(h_scatter, value, grid_limits)
+            %
+            % 输入参数:
+            %   h_scatter - scatter图形句柄
+            %   value - 要显示的值数组
+            %   grid_limits - 网格范围 [xmin, xmax, ymin, ymax]
+            %
+            % 说明:
+            %   性能优化：更新现有scatter对象的数据，而不是重新创建
+            %   这比重新绘制整个图形要快得多
+            
+            % 更新质点坐标
+            set(h_scatter, 'XData', obj.particles_coord(:,1), ...
+                          'YData', obj.particles_coord(:,2), ...
+                          'CData', value);
+            
+            % 更新坐标轴范围
+            xlim(grid_limits(1:2));
+            ylim(grid_limits(3:4));
         end
 
 

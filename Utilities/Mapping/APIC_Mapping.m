@@ -51,22 +51,32 @@ classdef APIC_Mapping
 
             % zhou(2025)论文第二步
             % 预计算所有质点的有效索引和权重 - 向量化优化
+            % 预分配内存，避免重复分配
+            particle_mass = Particle.particle_mass;
+            particle_velocity = Particle.particle_velocity;
+            particle_acceleration = Particle.particle_acceleration;
+            particle_volume = Particle.particle_volume;
+            particles_coord = Particle.particles_coord;
+            
+            % 预计算形状函数偏移范围（避免重复计算）
+            [offset_start, offset_end] = shape_func.get_offset_range();
+            offset_range = offset_start:offset_end;
+            num_offsets = length(offset_range)^2;
+            
             for p = 1:particles_num
                 base = base_all(p, :);
                 % 直接使用应力分量，避免构建完整张量
                 stress_tensor = [stress_xx(p), stress_xy(p); stress_xy(p), stress_yy(p)];
 
-                % 预计算当前质点的所有有效索引
-                valid_indices = [];
-                valid_weights = [];
-                valid_gradients = [];
-
-                % 从形状函数获取偏移范围
-                [offset_start, offset_end] = shape_func.get_offset_range();
+                % 预计算当前质点的所有有效索引 - 预分配内存
+                valid_indices = zeros(num_offsets, 1);
+                valid_weights = zeros(num_offsets, 1);
+                valid_gradients = zeros(num_offsets, 2);
+                valid_count = 0;
 
                 idx = 1;
-                for i = offset_start:offset_end
-                    for j = offset_start:offset_end
+                for i = offset_range
+                    for j = offset_range
                         offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
                         grad_weight = squeeze(weight_gradient_table(p, idx, :))';
@@ -76,20 +86,27 @@ classdef APIC_Mapping
                         if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
                             index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
                             if index_whole <= Grid.grid_node_num
-                                valid_indices = [valid_indices; index_whole];
-                                valid_weights = [valid_weights; weight];
-                                valid_gradients = [valid_gradients; grad_weight];
+                                valid_count = valid_count + 1;
+                                valid_indices(valid_count) = index_whole;
+                                valid_weights(valid_count) = weight;
+                                valid_gradients(valid_count, :) = grad_weight;
                             end
                         end
                         idx = idx + 1;
                     end
                 end
 
-                % 批量处理有效节点 - 向量化优化
-                % zhou(2025)公式16
-                if ~isempty(valid_indices)
+                % 截断到实际有效数量
+                if valid_count > 0
+                    valid_indices = valid_indices(1:valid_count);
+                    valid_weights = valid_weights(1:valid_count);
+                    valid_gradients = valid_gradients(1:valid_count, :);
+
+                    % 批量处理有效节点 - 向量化优化
+                    % zhou(2025)公式16
+                    
                     % 质量映射 公式16-1
-                    mass_contributions = valid_weights * Particle.particle_mass(p);
+                    mass_contributions = valid_weights * particle_mass(p);
                     Grid.grid_mass(valid_indices) = Grid.grid_mass(valid_indices) + mass_contributions;
 
                     % APIC P2G映射 - 关键公式：
@@ -100,21 +117,22 @@ classdef APIC_Mapping
                     % 5. 动量映射: m_I v_I = ∑_p N_Ip m_p v_total
 
                     % 计算惯性矩阵D - 公式: D_ij = ∑_I N_Ip (x_iI - x_ip)(x_jI - x_jp)
-                    % zhou(2025)公式108-1
+                    % zhou(2025)公式108-1 - 向量化优化
+                    node_coords = Grid.grid_nodes(valid_indices, :);
+                    dx_vectors = node_coords - particles_coord(p, :);
+                    
+                    % 使用矩阵乘法计算D矩阵: D = ∑_k w_k * (dx_k' * dx_k)
                     D = zeros(2, 2);
-                    for k = 1:length(valid_indices)
-                        node_idx = valid_indices(k);
-                        xI = Grid.grid_nodes(node_idx, :);
-                        dx = xI - Particle.particles_coord(p, :);
-                        w = valid_weights(k);
-                        D = D + w * (dx' * dx);  % 外积: dx' * dx
+                    for k = 1:valid_count
+                        dx = dx_vectors(k, :);
+                        D = D + valid_weights(k) * (dx' * dx);  % 外积: dx' * dx
                     end
 
                     % 计算仿射系数矩阵C - 公式: C = B * inv(D) * m_p (参考代码实现)
                     % zhou(2025)公式108-2
                     Bp = reshape(Particle.particle_Bmatrix(p, :), [2, 2]);
                     if det(D) > 1e-12  % 避免奇异矩阵
-                        C = Bp / D * Particle.particle_mass(p);  % 乘以质量，与参考代码一致
+                        C = Bp / D * particle_mass(p);  % 乘以质量，与参考代码一致
                     else
                         C = zeros(2, 2);
                     end
@@ -122,33 +140,25 @@ classdef APIC_Mapping
                     % 存储C矩阵（用于调试）
                     Particle.particle_Cmatrix(p, :) = C(:)';
 
-                    % APIC速度映射 - 使用仿射速度场
-                    particle_velocity = Particle.particle_velocity(p,:);
+                    % APIC速度映射 - 使用仿射速度场 - 向量化优化
+                    p_velocity = particle_velocity(p,:);
 
-                    % 为每个网格节点计算仿射速度场
-                    velocity_x = zeros(size(mass_contributions));
-                    velocity_y = zeros(size(mass_contributions));
+                    % 预计算所有节点的相对位置向量
+                    node_coords = Grid.grid_nodes(valid_indices, :);
+                    dx_vectors = node_coords - particles_coord(p, :);
 
-                    for k = 1:length(valid_indices)
-                        % 计算仿射速度场 - 公式: v_APIC = C * (x_I - x_p)
-                        % zhou(2025)公式108-3
-                        node_idx = valid_indices(k);
-                        xI = Grid.grid_nodes(node_idx, :);
-                        dx = xI - Particle.particles_coord(p, :);
-                        v_APIC = C * dx';
-                        v_APIC = v_APIC';
+                    % 向量化计算仿射速度场 - 公式: v_APIC = C * (x_I - x_p)^T
+                    % zhou(2025)公式108-3
+                    v_APIC_all = (C * dx_vectors')';  % 转置处理维度
 
-                        % 存储APIC速度（用于调试）- 只存储最后一个节点的值
-                        if k == length(valid_indices)
-                            Particle.particle_APIC_velocity(p, :) = v_APIC;
-                        end
+                    % 存储APIC速度（用于调试）- 只存储最后一个节点的值
+                    Particle.particle_APIC_velocity(p, :) = v_APIC_all(end, :);
 
-                        % 使用总速度进行映射 - 参考代码实现方式:
-                        % 质点速度部分乘以质量，仿射速度场部分不乘以质量
-                        % Grid.Ve = Grid.Ve + N*mp_vx*mp_mass + affine_vel(1,:)' .* N
-                        velocity_x(k) = valid_weights(k) * Particle.particle_mass(p) * particle_velocity(1) + valid_weights(k) * v_APIC(1);
-                        velocity_y(k) = valid_weights(k) * Particle.particle_mass(p) * particle_velocity(2) + valid_weights(k) * v_APIC(2);
-                    end
+                    % 向量化计算总速度映射
+                    % 使用总速度进行映射 - 参考代码实现方式:
+                    % 质点速度部分乘以质量，仿射速度场部分不乘以质量
+                    velocity_x = valid_weights .* (particle_mass(p) * p_velocity(1)) + valid_weights .* v_APIC_all(:,1);
+                    velocity_y = valid_weights .* (particle_mass(p) * p_velocity(2)) + valid_weights .* v_APIC_all(:,2);
 
                     % 动量映射到网格 - 公式: m_I v_I = ∑_p N_Ip m_p v_total
                     % zhou(2025)公式16
@@ -156,9 +166,9 @@ classdef APIC_Mapping
                     Grid.grid_velocity(valid_indices, 2) = Grid.grid_velocity(valid_indices, 2) + velocity_y;
 
                     % 加速度映射（带质量权重）
-                    particle_acceleration = Particle.particle_acceleration(p,:);
-                    acceleration_x = mass_contributions * particle_acceleration(1);
-                    acceleration_y = mass_contributions * particle_acceleration(2);
+                    p_acceleration = particle_acceleration(p,:);
+                    acceleration_x = mass_contributions * p_acceleration(1);
+                    acceleration_y = mass_contributions * p_acceleration(2);
 
                     Grid.grid_acceleration(valid_indices, 1) = Grid.grid_acceleration(valid_indices, 1) + acceleration_x;
                     Grid.grid_acceleration(valid_indices, 2) = Grid.grid_acceleration(valid_indices, 2) + acceleration_y;
@@ -173,17 +183,19 @@ classdef APIC_Mapping
 
                     % 应力力映射 - 向量化优化
                     % zhou(2025)表1-3 步骤5
-                    particle_volume = Particle.particle_volume(p);
-                    for k = 1:length(valid_indices)
-                        stress_force = particle_volume * (stress_tensor * valid_gradients(k,:)')';
-                        Grid.grid_internal_force(valid_indices(k), :) = Grid.grid_internal_force(valid_indices(k), :) + stress_force;
-                    end
+                    p_volume = particle_volume(p);
+                    % 预计算应力力分量 - 使用矩阵乘法避免循环
+                    stress_force = p_volume * (valid_gradients * stress_tensor');
+                    
+                    % 向量化更新内部力
+                    Grid.grid_internal_force(valid_indices, 1) = Grid.grid_internal_force(valid_indices, 1) + stress_force(:,1);
+                    Grid.grid_internal_force(valid_indices, 2) = Grid.grid_internal_force(valid_indices, 2) + stress_force(:,2);
                 end
             end
 
             % 归一化速度、加速度并计算位移增量 - 向量化优化
             valid_nodes = find(Grid.grid_mass > 1e-16);
-            
+
             if ~isempty(valid_nodes)
                 % 归一化速度公式16-2 - 向量化
                 Grid.grid_velocity(valid_nodes, 1) = Grid.grid_velocity(valid_nodes, 1) ./ Grid.grid_mass(valid_nodes);
@@ -239,87 +251,96 @@ classdef APIC_Mapping
             % 加速度映射 - 参考代码格式
             new_accelerations = zeros(particles_num, 2);
 
+            % 预计算网格物理量，避免重复访问
+            grid_velocity = Grid.grid_velocity;
+            grid_acceleration = Grid.grid_acceleration;
+            grid_displacement = Grid.grid_displacement;
+            grid_nodes = Grid.grid_nodes;
+            particles_coord = Particle.particles_coord;
+
+            % 预计算形状函数偏移范围（避免重复计算）
+            [offset_start, offset_end] = shape_func.get_offset_range();
+            offset_range = offset_start:offset_end;
+            num_offsets = length(offset_range)^2;
+
             for p = 1:particles_num
                 base = base_all(p, :);
 
-                % 预计算当前质点的所有有效索引和权重
-                valid_indices = [];
-                valid_weights = [];
-                valid_offsets = [];
-
-                % 从形状函数获取偏移范围
-                [offset_start, offset_end] = shape_func.get_offset_range();
+                % 预计算当前质点的所有有效索引和权重 - 预分配内存
+                valid_indices = zeros(num_offsets, 1);
+                valid_weights = zeros(num_offsets, 1);
+                valid_count = 0;
 
                 % 使用预计算的形函数权重
                 idx = 1;
-                for i = offset_start:offset_end
-                    for j = offset_start:offset_end
+                for i = offset_range
+                    for j = offset_range
                         offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
-                        grad_weight = squeeze(weight_gradient_table(p, idx, :))';
 
                         index = base + offset;
                         if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
                             index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
                             if index_whole <= Grid.grid_node_num
-                                valid_indices = [valid_indices; index_whole];
-                                valid_weights = [valid_weights; weight];
-                                valid_offsets = [valid_offsets; offset];
+                                valid_count = valid_count + 1;
+                                valid_indices(valid_count) = index_whole;
+                                valid_weights(valid_count) = weight;
                             end
                         end
                         idx = idx + 1;
                     end
                 end
 
-                % 批量处理有效节点
-                if ~isempty(valid_indices)
-                    % 预计算网格物理量
-                    grid_velocities = Grid.grid_velocity(valid_indices, :);
-                    grid_accelerations = Grid.grid_acceleration(valid_indices, :);
-                    grid_displacements = Grid.grid_displacement(valid_indices, :);
+                % 截断到实际有效数量
+                if valid_count > 0
+                    valid_indices = valid_indices(1:valid_count);
+                    valid_weights = valid_weights(1:valid_count);
 
-                    % 同时映射速度、加速度、位移增量并计算位移梯度 - 合并循环
-                    ve = zeros(1, 2);
-                    ac = zeros(1, 2);
-                    du = zeros(1, 2);
+                    % 批量处理有效节点
+                    % 预计算网格物理量 - 一次性获取所有数据
+                    grid_velocities = grid_velocity(valid_indices, :);
+                    grid_accelerations = grid_acceleration(valid_indices, :);
+                    grid_displacements = grid_displacement(valid_indices, :);
+                    grid_node_coords = grid_nodes(valid_indices, :);
+
+                    % 性能优化：向量化计算速度、加速度、位移增量
+                    % zhou(2025)公式19-3 步骤7 - 速度映射
+                    ve = sum(valid_weights .* grid_velocities, 1);
+                    
+                    % zhou(2025)公式19-2 步骤7 - 加速度映射
+                    ac = sum(valid_weights .* grid_accelerations, 1);
+                    
+                    % zhou(2025)公式19-1 步骤7 - 位移增量映射
+                    du = sum(valid_weights .* grid_displacements, 1);
+
+                    % 计算位移梯度和B矩阵 - 进一步向量化优化
                     displacement_gradient = zeros(2, 2);
-
+                    
                     % APIC G2P关键：更新B矩阵 - 公式: B_new = ∑_I N_Ip v_I (x_I - x_p)^T
                     B_new = zeros(2, 2);
+                    xp = particles_coord(p, :);
 
-                    % 重新计算索引，因为idx在循环中已经递增
-                    local_idx = 1;
-                    for k = 1:length(valid_indices)
-                        % 获取形函数梯度
-                        grad_weight = squeeze(weight_gradient_table(p, local_idx, :))';
+                    % 预计算所有形函数梯度 - 避免重复squeeze操作
+                    grad_weights = zeros(valid_count, 2);
+                    for k = 1:valid_count
+                        grad_weights(k, :) = squeeze(weight_gradient_table(p, k, :))';
+                    end
 
-                        % zhou(2025)公式19-3 步骤7 - 速度映射
-                        ve(1) = ve(1) + valid_weights(k) * grid_velocities(k, 1);
-                        ve(2) = ve(2) + valid_weights(k) * grid_velocities(k, 2);
+                    % 向量化计算位移梯度 - 使用矩阵乘法替代循环
+                    % 根据Zhou2025公式(111): Δu_i,j(x) = ∑_I Δu_iI * ∂N_I(x)/∂x_j
+                    displacement_gradient(1,1) = sum(grid_displacements(:,1) .* grad_weights(:,1));
+                    displacement_gradient(1,2) = sum(grid_displacements(:,1) .* grad_weights(:,2));
+                    displacement_gradient(2,1) = sum(grid_displacements(:,2) .* grad_weights(:,1));
+                    displacement_gradient(2,2) = sum(grid_displacements(:,2) .* grad_weights(:,2));
 
-                        % zhou(2025)公式19-2 步骤7 - 加速度映射
-                        ac(1) = ac(1) + valid_weights(k) * grid_accelerations(k, 1);
-                        ac(2) = ac(2) + valid_weights(k) * grid_accelerations(k, 2);
-
-                        % zhou(2025)公式19-1 步骤7 - 位移增量映射
-                        du(1) = du(1) + valid_weights(k) * grid_displacements(k, 1);
-                        du(2) = du(2) + valid_weights(k) * grid_displacements(k, 2);
-
-                        % 根据Zhou2025公式(111)计算位移梯度: Δu_i,j(x) = ∑_I Δu_iI * ∂N_I(x)/∂x_j
-                        displacement_gradient(1,1) = displacement_gradient(1,1) + grid_displacements(k,1) * grad_weight(1);
-                        displacement_gradient(1,2) = displacement_gradient(1,2) + grid_displacements(k,1) * grad_weight(2);
-                        displacement_gradient(2,1) = displacement_gradient(2,1) + grid_displacements(k,2) * grad_weight(1);
-                        displacement_gradient(2,2) = displacement_gradient(2,2) + grid_displacements(k,2) * grad_weight(2);
-
-                        % APIC G2P关键：更新B矩阵 - 公式: B_new = ∑_I N_Ip v_I (x_I - x_p)^T
-                        % Zhou2025公式(109)
-                        node_idx = valid_indices(k);
-                        xI = Grid.grid_nodes(node_idx, :);
-                        xp = Particle.particles_coord(p, :);
-                        dx = xI - xp;
-                        B_new = B_new + valid_weights(k) * (grid_velocities(k, :)' * dx);
-
-                        local_idx = local_idx + 1;
+                    % 向量化计算B矩阵 - 使用矩阵乘法替代循环
+                    % Zhou2025公式(109): B_new = ∑_I N_Ip v_I (x_I - x_p)^T
+                    dx_vectors = grid_node_coords - xp;  % 所有节点的相对位置向量
+                    weighted_velocities = valid_weights .* grid_velocities;  % 加权速度
+                    
+                    % 使用矩阵乘法计算B矩阵: B = ∑ (v_I * dx_I^T)
+                    for k = 1:valid_count
+                        B_new = B_new + weighted_velocities(k, :)' * dx_vectors(k, :);
                     end
 
                     new_velocities(p, :) = ve;
@@ -357,7 +378,7 @@ classdef APIC_Mapping
                 displacement_gradient = displacement_gradients(:,:,p);
                 strain_increment_tensor = 0.5 * (displacement_gradient + displacement_gradient');  % 对称化位移梯度
                 Particle.particle_strain_increment(p, :) = [strain_increment_tensor(1,1), strain_increment_tensor(2,2), strain_increment_tensor(1,2)];
-                
+
                 % 更新总应变: ε^{t+Δt} = ε^t + Δε
                 Particle.particle_strain(p, :) = Particle.particle_strain(p, :) + Particle.particle_strain_increment(p, :);
             end

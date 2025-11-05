@@ -93,7 +93,7 @@ try
     if isempty(data)
         error('无法加载最终时间步数据');
     end
-    
+
     % 获取初始坐标
     initial_coords = [];
     try
@@ -104,24 +104,24 @@ try
         warning('无法读取初始质点坐标');
         return;
     end
-    
+
     % 计算中性轴位置
     beam_height = max(initial_coords(:,2)) - min(initial_coords(:,2));
     neutral_axis_y = min(initial_coords(:,2)) + beam_height / 2;
     neutral_axis_tolerance = beam_height * 0.1;
     neutral_particles = abs(initial_coords(:,2) - neutral_axis_y) < neutral_axis_tolerance;
-    
+
     % 计算MPM中性轴竖向变形
     current_coords = data.particles_coord;
     vertical_displacement = current_coords(neutral_particles, 2) - initial_coords(neutral_particles, 2);
     x_coords = initial_coords(neutral_particles, 1);
-    
+
     % 按x坐标排序
     [sorted_x, sort_idx] = sort(x_coords);
     sorted_displacement = vertical_displacement(sort_idx);
-    
+
     fprintf('   MPM结果获取完成\n');
-    
+
 catch ME
     error('无法获取MPM结果: %s', ME.message);
 end
@@ -135,7 +135,7 @@ fprintf('5. 绘制对比图...\n');
 plot(x_analytical, w_analytical, 'k-', 'linewidth', PlotConfig.get_plot_line_width())
 hold on
 plot(sorted_x, sorted_displacement, 'bo:', 'MarkerSize', 2, 'MarkerFaceColor', 'b', ...
-     'MarkerIndices', 1:10:length(sorted_x), 'linewidth', 1)
+    'MarkerIndices', 1:10:length(sorted_x), 'linewidth', 1)
 
 % 使用统一配置设置专业绘图样式
 PlotConfig.add_professional_labels('X Coordinate (m)', 'Vertical Displacement (m)');
@@ -171,11 +171,11 @@ if sum(valid_indices) > 0
     relative_error = abs(w_mpm_interp(valid_indices) - w_analytical_interp(valid_indices)) ./ abs(w_analytical_interp(valid_indices));
     max_error = max(relative_error) * 100;
     mean_error = mean(relative_error) * 100;
-    
+
     fprintf('   误差分析结果:\n');
     fprintf('   - 最大相对误差: %.2f%%\n', max_error);
     fprintf('   - 平均相对误差: %.2f%%\n', mean_error);
-    
+
     % 绘制误差图
     figure('Position', [200, 200, 600, 400]);
     plot(x_common(valid_indices), relative_error * 100, 'r-', 'linewidth', 2);
@@ -184,7 +184,7 @@ if sum(valid_indices) > 0
     title('Relative Error: MPM vs Analytical Solution', 'FontSize', 14, 'FontWeight', 'bold');
     grid on;
     set(gca, 'FontSize', 12, 'FontName', 'Times New Roman');
-    
+
     saveas(gcf, sprintf('%s/relative_error_analysis.png', after_processing_dir));
     fprintf('   误差分析图已保存: %s/relative_error_analysis.png\n', after_processing_dir);
 else

@@ -76,7 +76,10 @@ solver.performance_stats.P2G = solver.performance_stats.P2G + p2g_time;
 [Grid, Particle] = MPM_Solve_Momentum(Grid, Particle, solver.dtime);
 
 % 在动量求解后重新应用边界条件 - 参考代码做法
+tic_boundary = tic;
 Grid = Boundary_Conditions.apply_fixed_velocity_boundary(Grid);
+boundary_time = toc(tic_boundary);
+solver.performance_stats.Boundary = solver.performance_stats.Boundary + boundary_time;
 
 %% 6. G2P映射（使用中间速度）
 [Particle, g2p_time] = mapping_strategy.grid_to_particle(Grid, Particle, ...

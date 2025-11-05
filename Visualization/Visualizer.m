@@ -69,7 +69,7 @@ classdef Visualizer
             [value, color_label] = PlotConfig.get_field_value(Particle, field_name);
             title_text = PlotConfig.get_field_title(field_name);
             title_text = ['Final ' title_text];
-            
+
             h = PlotConfig.plot_contour(h_ax, Particle, field_name, title_text, Grid.grid_limits);
 
             % 添加暂停确保图形显示
@@ -112,23 +112,26 @@ classdef Visualizer
         end
 
         %% # 绘制指定时间步云图
-        function plot_timestep_cloud(step, field_name, Grid, data_dir)
+        function plot_timestep_cloud(step, field_name, Grid, data_dir, data)
             % plot_timestep_cloud - 绘制指定时间步云图
             %
             % 语法:
             %   Visualizer.plot_timestep_cloud(step, field_name, Grid)
             %   Visualizer.plot_timestep_cloud(step, field_name, Grid, data_dir)
+            %   Visualizer.plot_timestep_cloud(step, field_name, Grid, data_dir, data)
             %
             % 输入参数:
             %   step - 时间步数
             %   field_name - 物理量名称
             %   Grid - Grid_2D对象
             %   data_dir - 数据目录 (包含HDF5文件的目录)
+            %   data - 预加载的数据结构 (可选)
             if nargin < 4
                 data_dir = './output';
             end
-
-            data = DataManager.load_timestep_data(step, data_dir);
+            if nargin < 5
+                data = DataManager.load_timestep_data(step, data_dir);
+            end
             if isempty(data)
                 warning('无法加载时间步 %d 的数据', step);
                 return;
@@ -144,17 +147,17 @@ classdef Visualizer
             % 使用与实时动画相同的云图绘制方法
             full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
                 PlotConfig.get_field_title(field_name), step, data.time);
-            
+
             % 创建临时Particle对象用于显示云图
             temp_particle = Particle_2D();
             temp_particle.particles_coord = data.particles_coord;
             temp_particle.particle_stress = data.particle_stress;
             temp_particle.particle_velocity = data.particle_velocity;
             temp_particle.particle_strain = data.particle_strain;
-            
+
             % 使用统一方法获取物理量值
             value = Visualizer.get_field_value_from_data(data, field_name);
-            
+
             % 使用与实时动画相同的show_value方法
             h_particles = temp_particle.show_value(value, Grid.grid_limits);
             PlotConfig.apply_colormap(h_ax);
@@ -167,7 +170,7 @@ classdef Visualizer
             if ~exist(images_dir, 'dir')
                 mkdir(images_dir);
             end
-            
+
             saveas(gcf, sprintf('%s/cloud_%s_step%06d.png', images_dir, field_name, step));
             fprintf('已保存云图: %s/cloud_%s_step%06d.png\n', images_dir, field_name, step);
 
@@ -175,67 +178,6 @@ classdef Visualizer
             pause(0.2);
         end
 
-        %% # 使用预加载数据绘制指定时间步云图
-        function plot_timestep_cloud_with_data(step, field_name, Grid, data_dir, data)
-            % plot_timestep_cloud_with_data - 使用预加载数据绘制指定时间步云图
-            %
-            % 语法:
-            %   Visualizer.plot_timestep_cloud_with_data(step, field_name, Grid, data_dir, data)
-            %
-            % 输入参数:
-            %   step - 时间步数
-            %   field_name - 物理量名称
-            %   Grid - Grid_2D对象
-            %   data_dir - 数据目录 (用于保存路径)
-            %   data - 预加载的数据结构
-            %
-            % 说明:
-            %   与plot_timestep_cloud功能相同，但使用预加载数据避免重复读取HDF5文件
-            if isempty(data)
-                warning('预加载数据为空，无法绘制云图');
-                return;
-            end
-
-            [h_fig, h_ax] = PlotConfig.create_figure();
-
-            % 显示网格和边界条件
-            Grid.show_grid();
-            Grid.show_boundary();
-            hold on;
-
-            % 使用与实时动画相同的云图绘制方法
-            full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
-                PlotConfig.get_field_title(field_name), step, data.time);
-            
-            % 创建临时Particle对象用于显示云图
-            temp_particle = Particle_2D();
-            temp_particle.particles_coord = data.particles_coord;
-            temp_particle.particle_stress = data.particle_stress;
-            temp_particle.particle_velocity = data.particle_velocity;
-            temp_particle.particle_strain = data.particle_strain;
-            
-            % 使用统一方法获取物理量值
-            value = Visualizer.get_field_value_from_data(data, field_name);
-            
-            % 使用与实时动画相同的show_value方法
-            h_particles = temp_particle.show_value(value, Grid.grid_limits);
-            PlotConfig.apply_colormap(h_ax);
-            colorbar;
-            title(full_title, 'FontSize', PlotConfig.Font.TitleSize, 'FontName', PlotConfig.Font.Name);
-
-            % 保存图片到后处理目录的images文件夹
-            after_processing_dir = sprintf('%s/after_processing', data_dir);
-            images_dir = sprintf('%s/images', after_processing_dir);
-            if ~exist(images_dir, 'dir')
-                mkdir(images_dir);
-            end
-            
-            saveas(gcf, sprintf('%s/cloud_%s_step%06d.png', images_dir, field_name, step));
-            fprintf('已保存云图: %s/cloud_%s_step%06d.png\n', images_dir, field_name, step);
-
-            % 添加暂停确保图形显示
-            pause(0.2);
-        end
 
         %% # 生成动画
         function generate_animation(field_name, Grid, data_dir, fps)
@@ -273,9 +215,8 @@ classdef Visualizer
                 return;
             end
 
-            % 获取所有保存的时间步（使用DataManager检测保存间隔）
-            save_interval = DataManager.get_save_interval(data_dir);
-            saved_steps = save_interval:save_interval:total_steps;
+            % 获取所有保存的时间步（使用DataManager直接读取）
+            saved_steps = DataManager.get_saved_timesteps(data_dir);
             if isempty(saved_steps)
                 warning('HDF5文件中没有保存的时间步数据');
                 return;
@@ -313,17 +254,17 @@ classdef Visualizer
                 % 使用与实时动画相同的云图绘制方法
                 full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
                     PlotConfig.get_field_title(field_name), saved_steps(i), data.time);
-                
+
                 % 创建临时Particle对象用于显示云图
                 temp_particle = Particle_2D();
                 temp_particle.particles_coord = data.particles_coord;
                 temp_particle.particle_stress = data.particle_stress;
                 temp_particle.particle_velocity = data.particle_velocity;
                 temp_particle.particle_strain = data.particle_strain;
-                
+
                 % 使用统一方法获取物理量值
                 value = Visualizer.get_field_value_from_data(data, field_name);
-                
+
                 % 使用与实时动画相同的show_value方法
                 h_particles = temp_particle.show_value(value, Grid.grid_limits);
                 PlotConfig.apply_colormap(h_ax);
@@ -407,7 +348,6 @@ classdef Visualizer
             % 使用统一方法获取当前应力值
             current_stress = Particle.particle_stress(:,1); % 默认显示x方向应力
 
-
             % 重新绘制质点云图 - 使用与初始化相同的方法
             h_particles = Particle.show_value(current_stress, Grid.grid_limits);
 
@@ -426,6 +366,7 @@ classdef Visualizer
             % 强制刷新显示
             drawnow;
         end
+
 
         %% # 计算中性轴竖向变形
         function [neutral_axis_data] = calculate_neutral_axis_deformation(Grid, Particle, data_dir, selected_steps)
@@ -472,20 +413,38 @@ classdef Visualizer
             initial_coords = [];
             try
                 % 尝试从initial组读取初始坐标
-                initial_coords = h5read(h5_file, '/initial/particles_coord')';
+                initial_coords = h5read(h5_file, '/initial/particles_coord');
                 fprintf('   从initial组读取初始坐标\n');
+                
+                % 确保数据维度正确：如果数据是2xN格式，转置为Nx2
+                if size(initial_coords, 1) == 2 && size(initial_coords, 2) > 2
+                    initial_coords = initial_coords';
+                    fprintf('   初始坐标数据已转置为 %dx%d 格式\n', size(initial_coords));
+                end
             catch ME1
                 try
                     % 尝试读取第一个保存的时间步
                     first_step = selected_steps(1);
                     step_group = sprintf('/timestep_%06d', first_step);
-                    initial_coords = h5read(h5_file, [step_group '/particles_coord'])';
+                    initial_coords = h5read(h5_file, [step_group '/particles_coord']);
                     fprintf('   从时间步 %d 读取初始坐标\n', first_step);
+                    
+                    % 确保数据维度正确
+                    if size(initial_coords, 1) == 2 && size(initial_coords, 2) > 2
+                        initial_coords = initial_coords';
+                        fprintf('   初始坐标数据已转置为 %dx%d 格式\n', size(initial_coords));
+                    end
                 catch ME2
                     try
                         % 尝试读取时间步000001
-                        initial_coords = h5read(h5_file, '/timestep_000001/particles_coord')';
+                        initial_coords = h5read(h5_file, '/timestep_000001/particles_coord');
                         fprintf('   从时间步000001读取初始坐标\n');
+                        
+                        % 确保数据维度正确
+                        if size(initial_coords, 1) == 2 && size(initial_coords, 2) > 2
+                            initial_coords = initial_coords';
+                            fprintf('   初始坐标数据已转置为 %dx%d 格式\n', size(initial_coords));
+                        end
                     catch ME3
                         try
                             % 尝试从metadata读取初始区域并生成近似坐标
@@ -513,25 +472,25 @@ classdef Visualizer
                 neutral_axis_data = [];
                 return;
             end
-            
+
             beam_height = max(initial_coords(:,2)) - min(initial_coords(:,2));
             if beam_height <= 0
                 warning('梁高度无效，无法计算中性轴');
                 neutral_axis_data = [];
                 return;
             end
-            
+
             neutral_axis_y = min(initial_coords(:,2)) + beam_height / 2;
-            
+
             % 找到初始位置在中性轴附近的质点索引
             neutral_axis_tolerance = beam_height * 0.05; % 5% 容差，更精确
             neutral_particle_indices = find(abs(initial_coords(:,2) - neutral_axis_y) < neutral_axis_tolerance);
-            
+
             if isempty(neutral_particle_indices)
                 warning('未找到初始位置在中性轴附近的质点，尝试扩大容差范围');
                 neutral_axis_tolerance = beam_height * 0.1; % 扩大容差到10%
                 neutral_particle_indices = find(abs(initial_coords(:,2) - neutral_axis_y) < neutral_axis_tolerance);
-                
+
                 if isempty(neutral_particle_indices)
                     warning('仍然未找到初始位置在中性轴附近的质点');
                     neutral_axis_data = [];
@@ -561,11 +520,11 @@ classdef Visualizer
                 % 计算竖向位移 - 使用相同的质点索引
                 vertical_displacement = current_coords(neutral_particle_indices, 2) - initial_coords(neutral_particle_indices, 2);
                 x_coords = initial_coords(neutral_particle_indices, 1); % 使用初始x坐标
-                
+
                 % 按x坐标排序
                 [sorted_x, sort_idx] = sort(x_coords);
                 sorted_displacement = vertical_displacement(sort_idx);
-                
+
                 neutral_axis_data{i} = [data.time * ones(size(sorted_x)), sorted_x, sorted_displacement];
                 valid_steps = valid_steps + 1;
             end
@@ -631,37 +590,37 @@ classdef Visualizer
             % 绘制所有有效时间步的中性轴变形
             total_steps = length(neutral_axis_data);
             valid_steps = 0;
-            
+
             % 定义丰富的颜色、线型和标记组合
             colors = {'b', 'r', 'g', 'm', 'c', 'k', [0.5 0.5 0.5], [0.8 0.2 0.2], [0.2 0.8 0.2], [0.2 0.2 0.8]};
             line_styles = {'-', '--', ':', '-.'};
             markers = {'o', 's', '^', 'd', 'v', '>', '<', 'p', 'h', '*'};
-            
+
             legend_entries = {};
             plot_handles = [];
-            
+
             % 绘制所有有效的时间步
             for step_idx = 1:total_steps
                 if ~isempty(neutral_axis_data{step_idx})
                     data = neutral_axis_data{step_idx};
                     valid_steps = valid_steps + 1;
-                    
+
                     % 为每个时间步选择不同的样式组合
                     color_idx = mod(valid_steps-1, length(colors)) + 1;
                     line_idx = mod(valid_steps-1, length(line_styles)) + 1;
                     marker_idx = mod(valid_steps-1, length(markers)) + 1;
-                    
+
                     % 绘制曲线并保存句柄
                     h = plot(data(:,2), data(:,3), ...
-                         [colors{color_idx} line_styles{line_idx}], ...
-                         'LineWidth', PlotConfig.get_plot_line_width(), ...
-                         'Marker', markers{marker_idx}, ...
-                         'MarkerSize', 4, ...
-                         'MarkerFaceColor', colors{color_idx}, ...
-                         'MarkerEdgeColor', colors{color_idx});
-                    
+                        [colors{color_idx} line_styles{line_idx}], ...
+                        'LineWidth', PlotConfig.get_plot_line_width(), ...
+                        'Marker', markers{marker_idx}, ...
+                        'MarkerSize', 4, ...
+                        'MarkerFaceColor', colors{color_idx}, ...
+                        'MarkerEdgeColor', colors{color_idx});
+
                     plot_handles(end+1) = h;
-                    
+
                     time_value = data(1,1);
                     if time_value == 0
                         legend_entries{end+1} = 'Initial State';
@@ -673,10 +632,9 @@ classdef Visualizer
                     hold on;
                 end
             end
-            
+
             % 确保图例条目数量与有效步数匹配
             if length(legend_entries) ~= valid_steps
-                fprintf('   警告: 图例条目数量(%d)与有效步数(%d)不匹配，重新创建图例\n', length(legend_entries), valid_steps);
                 legend_entries = cell(1, valid_steps);
                 for i = 1:valid_steps
                     if i == 1
@@ -688,28 +646,28 @@ classdef Visualizer
                     end
                 end
             end
-            
+
             % 使用统一配置设置专业绘图样式
             xlabel('Beam Length (m)', 'FontSize', PlotConfig.Font.LabelSize, 'FontName', PlotConfig.Font.Name);
             ylabel('Neutral Axis Vertical Displacement (m)', 'FontSize', PlotConfig.Font.LabelSize, 'FontName', PlotConfig.Font.Name);
             title('Neutral Axis Vertical Deformation', 'FontSize', PlotConfig.Font.TitleSize, 'FontName', PlotConfig.Font.Name);
             grid on;
-            
+
             % 添加专业框线（上框线和右框线）
             PlotConfig.add_professional_box(h_ax);
-            
+
             % 简化图例处理 - 只显示关键时间步
             if valid_steps > 0
                 % 选择关键时间步：初始、1/4、1/2、3/4、最终
                 key_indices = [1, max(1, floor(valid_steps/4)), floor(valid_steps/2), ...
-                              min(valid_steps, floor(3*valid_steps/4)), valid_steps];
+                    min(valid_steps, floor(3*valid_steps/4)), valid_steps];
                 key_indices = unique(key_indices); % 确保不重复
                 key_indices = key_indices(key_indices <= valid_steps); % 确保不超出范围
-                
+
                 % 创建关键时间步的图例句柄和标签
                 key_handles = plot_handles(key_indices);
                 key_legend = legend_entries(key_indices);
-                
+
                 % 添加图例 - 确保句柄和标签数量匹配
                 if ~isempty(key_legend) && length(key_handles) == length(key_legend)
                     legend(key_handles, key_legend, 'Location', 'best');

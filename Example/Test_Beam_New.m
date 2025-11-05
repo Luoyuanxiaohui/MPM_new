@@ -55,8 +55,8 @@ material.display_info();
 %% 4. 创建模拟控制器
 fprintf('4. 创建模拟控制器...\n');
 simulation = MPM_Simulation();
-simulation.dtime = 1e-4;                  % 时间步长
-simulation.target_total_time = 10;        % 目标总时间
+simulation.dtime = 4e-4;                  % 时间步长
+simulation.target_total_time = 0.1;        % 目标总时间
 simulation.gravity = [0, -9.8];           % 重力加速度
 simulation.boundary_type = 'fixed';       % 边界类型（固定边界）
 simulation.solver_type = 'explicit';      % 求解器类型
@@ -155,9 +155,8 @@ sim_config.output_dir = output_dir;
 
 [simulation, Grid, Particle] = simulation.solve(Grid, Particle, sim_config);
 
-%% 9. 显示性能报告
-fprintf('9. 性能报告:\n');
-simulation.display_performance_report();
+%% 9. 模拟完成
+fprintf('9. 模拟完成:\n');
 
 fprintf('\n=== 梁模型模拟完成 ===\n');
 fprintf('模拟数据已保存到 ./output 目录中\n');

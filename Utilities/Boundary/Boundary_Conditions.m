@@ -311,7 +311,7 @@ classdef Boundary_Conditions
                 Grid.boundary_node_indices.right;
                 Grid.boundary_node_indices.bottom;
                 Grid.boundary_node_indices.top]);
-            
+
             % 向量化设置速度和动量为零
             Grid.grid_velocity(all_boundary_nodes, :) = 0;
             Grid.grid_momentum(all_boundary_nodes, :) = 0;

@@ -67,7 +67,7 @@ classdef PlotConfig
             'UpdateInterval', 100, ...
             'SaveInterval', 1000 ...
             );
-        
+
         % 云图配置
         Cloud = struct(...
             'FigureSize', [200, 200, 500, 250], ...
@@ -307,7 +307,7 @@ classdef PlotConfig
                 'strain_xx', struct('field', 'particle_strain', 'index', 1, 'unit', 'Strain'), ...
                 'strain_yy', struct('field', 'particle_strain', 'index', 2, 'unit', 'Strain'), ...
                 'strain_xy', struct('field', 'particle_strain', 'index', 3, 'unit', 'Strain') ...
-            );
+                );
 
             % 检查字段是否存在
             if isfield(field_config, field_name)
@@ -357,7 +357,7 @@ classdef PlotConfig
             c = colorbar(h_ax);
             ylabel(c, color_label, 'FontSize', PlotConfig.Font.LabelSize);
             PlotConfig.add_title(title_text);
-            
+
             % 设置坐标轴范围（如果提供）
             if nargin >= 5 && ~isempty(grid_limits)
                 xlim(h_ax, grid_limits(1:2));
@@ -366,7 +366,7 @@ classdef PlotConfig
                 % 自动调整坐标轴范围
                 axis(h_ax, 'tight');
             end
-            
+
             % 通用标签
             xlabel(h_ax, 'X', 'FontSize', PlotConfig.Font.LabelSize);
             ylabel(h_ax, 'Y', 'FontSize', PlotConfig.Font.LabelSize);
@@ -377,16 +377,16 @@ classdef PlotConfig
         function add_professional_box(h_ax)
             % 添加专业框线 - 参考代码风格，添加顶部和右侧框线
             % 输入: h_ax - 坐标轴句柄
-            
+
             % 移除默认框线
             box(h_ax, 'off');
-            
+
             % 添加顶部和右侧框线
             ax2 = axes('Position', get(h_ax, 'Position'), ...
-                       'XAxisLocation', 'top', ...
-                       'YAxisLocation', 'right', ...
-                       'Color', 'none', ...
-                       'XColor', 'k', 'YColor', 'k');
+                'XAxisLocation', 'top', ...
+                'YAxisLocation', 'right', ...
+                'Color', 'none', ...
+                'XColor', 'k', 'YColor', 'k');
             set(ax2, 'YTick', []);
             set(ax2, 'XTick', []);
             box(ax2, 'on');
@@ -398,32 +398,32 @@ classdef PlotConfig
             % 输入:
             %   legend_entries - 图例条目数组
             %   location - 图例位置 (可选，默认为'best')
-            
+
             if nargin < 2
                 location = 'best';
             end
-            
+
             % 创建图例
             hl = legend(legend_entries, 'Location', location);
-            
+
             % 设置图例样式
             set(hl, 'Box', 'off', ...
-                   'FontSize', PlotConfig.Font.LegendSize, ...
-                   'FontName', PlotConfig.Font.Name);
+                'FontSize', PlotConfig.Font.LegendSize, ...
+                'FontName', PlotConfig.Font.Name);
         end
 
         %% # 专业线图绘制方法
         function apply_professional_line_style(h_ax)
             % 应用专业线图样式 - 通用线图样式
             % 输入: h_ax - 坐标轴句柄
-            
+
             % 设置字体
             set(h_ax, 'FontSize', PlotConfig.Font.AxisSize, ...
-                     'FontName', PlotConfig.Font.Name);
-            
+                'FontName', PlotConfig.Font.Name);
+
             % 设置线宽
             set(findobj(get(h_ax, 'Children'), 'LineWidth', 0.5), 'LineWidth', 1.5);
-            
+
             % 添加网格
             grid(h_ax, 'on');
         end
@@ -435,17 +435,17 @@ classdef PlotConfig
             %   h_ax - 坐标轴句柄
             %   time_value - 时间值
             %   position - 文本位置 [x, y]
-            
+
             if nargin < 3
                 position = [0.3, 2.2];
             end
-            
+
             str = sprintf('\\fontname{Times New Roman}Time = %.2f s', time_value);
             text(h_ax, position(1), position(2), str, ...
-                 'FontName', PlotConfig.Font.Name, ...
-                 'FontSize', PlotConfig.Font.TextSize, ...
-                 'FontAngle', 'italic');
+                'FontName', PlotConfig.Font.Name, ...
+                'FontSize', PlotConfig.Font.TextSize, ...
+                'FontAngle', 'italic');
         end
-        
+
     end
 end

@@ -21,27 +21,27 @@ classdef BsplineLinear_ShapeFunction < ShapeFunction_Base
             % 预分配内存
             weight_table = zeros(particles_num, 4);
             weight_gradient_table = zeros(particles_num, 4, 2);
-            
+
             % 向量化坐标转换
             xi = 2 * fx_all(:, 1) - 1;  % 转换为[-1,1]坐标
             eta = 2 * fx_all(:, 2) - 1;
-            
+
             % 预计算常用项
             one_minus_xi = 1 - xi;
             one_plus_xi = 1 + xi;
             one_minus_eta = 1 - eta;
             one_plus_eta = 1 + eta;
-            
+
             % 向量化形函数计算
             N1 = one_minus_xi .* one_minus_eta * 0.25;
             N2 = one_plus_xi .* one_minus_eta * 0.25;
             N3 = one_plus_xi .* one_plus_eta * 0.25;
             N4 = one_minus_xi .* one_plus_eta * 0.25;
-            
+
             % 形函数梯度 (向量化计算)
             inv_dx = 1.0 / grid_size(1);
             inv_dy = 1.0 / grid_size(2);
-            
+
             N1x = -one_minus_eta * inv_dx * 0.5;  N1y = -one_minus_xi * inv_dy * 0.5;
             N2x =  one_minus_eta * inv_dx * 0.5;  N2y = -one_plus_xi * inv_dy * 0.5;
             N3x =  one_plus_eta * inv_dx * 0.5;   N3y =  one_plus_xi * inv_dy * 0.5;
@@ -52,7 +52,7 @@ classdef BsplineLinear_ShapeFunction < ShapeFunction_Base
             weight_table(:, 2) = N2;
             weight_table(:, 3) = N3;
             weight_table(:, 4) = N4;
-            
+
             weight_gradient_table(:, 1, 1) = N1x;
             weight_gradient_table(:, 1, 2) = N1y;
             weight_gradient_table(:, 2, 1) = N2x;

@@ -24,7 +24,7 @@ classdef GIMP_ShapeFunction < ShapeFunction_Base
             % 预分配内存
             weight_table = zeros(particles_num, 9);
             weight_gradient_table = zeros(particles_num, 9, 2);
-            
+
             % 批量计算GIMP权重和梯度
             for p = 1:particles_num
                 fx = fx_all(p, :);  % 当前坐标系统：[0, 1]
