@@ -45,13 +45,35 @@ tic_shape = tic;
 % 使用新的形状函数工厂
 shape_func = ShapeFunction_Factory.create(solver.shape_function_type);
 
-% 计算所有质点的基坐标 (基于存档版本的计算方式)
+% 计算所有质点的基坐标 
 particles_num = Particle.particles_num;
 Xp_all = (Particle.particles_coord - [Grid.grid_limits(1), Grid.grid_limits(3)]) ./ Grid.grid_size;
 
-% 使用存档版本的基坐标计算方式
+% 确定每个质点对应的基节点
 base_all = floor(Xp_all - 0.5);
 fx_all = Xp_all - base_all;
+
+% 调试：检查边界质点的坐标计算
+for p = 1:particles_num
+    x = Particle.particles_coord(p, 1);
+    y = Particle.particles_coord(p, 2);
+    is_boundary_particle = (x <= Grid.grid_limits(1) + Grid.grid_size(1)) || ...
+                          (x >= Grid.grid_limits(2) - Grid.grid_size(1)) || ...
+                          (y <= Grid.grid_limits(3) + Grid.grid_size(2)) || ...
+                          (y >= Grid.grid_limits(4) - Grid.grid_size(2));
+    
+    if is_boundary_particle
+        base = base_all(p, :);
+        fx = fx_all(p, :);
+        
+        % 检查基坐标和归一化坐标是否合理
+        if any(base < -1) || any(base > Grid.gridnum_x + 1) || ...
+           any(fx < -0.5) || any(fx > 1.5)
+            warning('边界质点坐标异常: 位置[%.3f,%.3f], base=[%d,%d], fx=[%.3f,%.3f]', ...
+                x, y, base(1), base(2), fx(1), fx(2));
+        end
+    end
+end
 
 % 计算形状函数权重和梯度
 [weight_table, weight_gradient_table] = shape_func.compute(particles_num, fx_all, Grid.grid_size);
@@ -93,6 +115,35 @@ tic_constitutive = tic;
 
 % 8.  使用G2P映射中计算的应变增量更新应力
 Particle = Particle.update_stress_increment(Particle.particle_strain_increment);
+
+% 调试：检查边界质点的应力奇异值
+for p = 1:Particle.particles_num
+    x = Particle.particles_coord(p, 1);
+    y = Particle.particles_coord(p, 2);
+    stress = Particle.particle_stress(p, :);
+    
+    % 检查是否为边界质点
+    is_boundary_particle = (x <= Grid.grid_limits(1) + Grid.grid_size(1)) || ...
+                          (x >= Grid.grid_limits(2) - Grid.grid_size(1)) || ...
+                          (y <= Grid.grid_limits(3) + Grid.grid_size(2)) || ...
+                          (y >= Grid.grid_limits(4) - Grid.grid_size(2));
+    
+    if is_boundary_particle
+        % 检查应力是否异常
+        if any(isnan(stress)) || any(isinf(stress)) || any(abs(stress) > 1e10)
+            warning('边界质点应力奇异: 位置[%.3f,%.3f], 应力[%.3e,%.3e,%.3e]', ...
+                x, y, stress(1), stress(2), stress(3));
+        end
+        
+        % 检查应变增量是否异常
+        strain_inc = Particle.particle_strain_increment(p, :);
+        if any(isnan(strain_inc)) || any(isinf(strain_inc)) || any(abs(strain_inc) > 1)
+            warning('边界质点应变增量异常: 位置[%.3f,%.3f], 应变增量[%.3e,%.3e,%.3e]', ...
+                x, y, strain_inc(1), strain_inc(2), strain_inc(3));
+        end
+    end
+end
+
 constitutive_time = toc(tic_constitutive);
 solver.performance_stats.Constitutive = solver.performance_stats.Constitutive + constitutive_time;
 

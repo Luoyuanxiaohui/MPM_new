@@ -87,6 +87,15 @@ classdef APIC_Mapping
                                 valid_indices = [valid_indices; index_whole];
                                 valid_weights = [valid_weights; weight];
                                 valid_gradients = [valid_gradients; grad_weight];
+                                
+                                % 调试：检查边界节点
+                                if index(1) == 0 || index(1) == Grid.gridnum_x || index(2) == 0 || index(2) == Grid.gridnum_y
+                                    % 边界节点，记录调试信息
+                                    if weight < 0 || weight > 1
+                                        warning('APIC边界节点权重异常: 节点[%d,%d], 权重=%.6f, 质点[%.3f,%.3f]', ...
+                                            index(1), index(2), weight, Particle.particles_coord(p,1), Particle.particles_coord(p,2));
+                                    end
+                                end
                             end
                         end
                         idx = idx + 1;

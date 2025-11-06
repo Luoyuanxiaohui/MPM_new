@@ -86,6 +86,15 @@ classdef Standard_Mapping
                                 valid_indices = [valid_indices; index_whole];
                                 valid_weights = [valid_weights; weight];
                                 valid_gradients = [valid_gradients; grad_weight];
+                                
+                                % 调试：检查边界节点
+                                if index(1) == 0 || index(1) == Grid.gridnum_x || index(2) == 0 || index(2) == Grid.gridnum_y
+                                    % 边界节点，记录调试信息
+                                    if weight < 0 || weight > 1
+                                        warning('边界节点权重异常: 节点[%d,%d], 权重=%.6f, 质点[%.3f,%.3f]', ...
+                                            index(1), index(2), weight, Particle.particles_coord(p,1), Particle.particles_coord(p,2));
+                                    end
+                                end
                             end
                         end
                         idx = idx + 1;
@@ -285,6 +294,22 @@ classdef Standard_Mapping
                 displacement_gradient = displacement_gradients(:,:,p);
                 strain_increment_tensor = 0.5 * (displacement_gradient + displacement_gradient');  % 对称化位移梯度
                 Particle.particle_strain_increment(p, :) = [strain_increment_tensor(1,1), strain_increment_tensor(2,2), strain_increment_tensor(1,2)];
+
+                % 调试：检查边界质点的位移梯度
+                x = Particle.particles_coord(p, 1);
+                y = Particle.particles_coord(p, 2);
+                is_boundary_particle = (x <= Grid.grid_limits(1) + Grid.grid_size(1)) || ...
+                                      (x >= Grid.grid_limits(2) - Grid.grid_size(1)) || ...
+                                      (y <= Grid.grid_limits(3) + Grid.grid_size(2)) || ...
+                                      (y >= Grid.grid_limits(4) - Grid.grid_size(2));
+                
+                if is_boundary_particle
+                    if any(isnan(displacement_gradient(:))) || any(isinf(displacement_gradient(:))) || any(abs(displacement_gradient(:)) > 10)
+                        warning('边界质点位移梯度异常: 位置[%.3f,%.3f], 梯度=[%.3e,%.3e;%.3e,%.3e]', ...
+                            x, y, displacement_gradient(1,1), displacement_gradient(1,2), ...
+                            displacement_gradient(2,1), displacement_gradient(2,2));
+                    end
+                end
 
                 % 更新总应变: ε^{t+Δt} = ε^t + Δε
                 Particle.particle_strain(p, :) = Particle.particle_strain(p, :) + Particle.particle_strain_increment(p, :);

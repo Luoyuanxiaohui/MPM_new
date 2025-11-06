@@ -434,6 +434,22 @@ classdef Boundary_Conditions
                     Grid.grid_velocity(valid_nodes, 1) = fixed_values;
                     % 向量化计算动量
                     Grid.grid_momentum(valid_nodes, 1) = Grid.grid_mass(valid_nodes) .* fixed_values;
+                    
+                    % 调试：检查边界条件应用
+                    for i = 1:length(valid_nodes)
+                        node_idx = valid_nodes(i);
+                        node_coord = Grid.grid_nodes(node_idx, :);
+                        if node_coord(1) <= Grid.grid_limits(1) + Grid.grid_size(1) || ...
+                           node_coord(1) >= Grid.grid_limits(2) - Grid.grid_size(1) || ...
+                           node_coord(2) <= Grid.grid_limits(3) + Grid.grid_size(2) || ...
+                           node_coord(2) >= Grid.grid_limits(4) - Grid.grid_size(2)
+                            % 边界节点
+                            if Grid.grid_mass(node_idx) < 1e-10
+                                warning('边界节点质量异常: 节点[%d] 位置[%.3f,%.3f] 质量=%.3e', ...
+                                    node_idx, node_coord(1), node_coord(2), Grid.grid_mass(node_idx));
+                            end
+                        end
+                    end
                 end
             end
 

@@ -33,9 +33,9 @@ classdef GIMP_ShapeFunction < ShapeFunction_Base
                 [weights, grad_x, grad_y] = obj.compute_gimp_weights(fx, grid_size);
 
                 % 向量化填充权重表和梯度表
-                weight_table(p, :) = weights;
-                weight_gradient_table(p, :, 1) = grad_x;
-                weight_gradient_table(p, :, 2) = grad_y;
+                weight_table(p, :) = weights';
+                weight_gradient_table(p, :, 1) = grad_x';
+                weight_gradient_table(p, :, 2) = grad_y';
             end
         end
 
@@ -73,6 +73,16 @@ classdef GIMP_ShapeFunction < ShapeFunction_Base
                     grad_y(idx) = ny;
                     idx = idx + 1;
                 end
+            end
+            
+            % 调试检查：验证权重和梯度计算
+            if any(isnan(weights)) || any(isnan(grad_x)) || any(isnan(grad_y))
+                warning('GIMP计算出现NaN值 - 质点位置: [%.3f, %.3f]', fx(1), fx(2));
+            end
+
+            % 检查权重和是否归一化
+            if abs(sum(weights) - 1.0) > 1e-10
+                warning('GIMP权重和不为1: %.6f (质点位置: [%.3f, %.3f])', sum(weights), fx(1), fx(2));
             end
         end
 
@@ -159,6 +169,12 @@ classdef GIMP_ShapeFunction < ShapeFunction_Base
             n = w_1 * w_2;
             nx = de_w_1 * w_2 * inv_dx;
             ny = de_w_2 * w_1 * inv_dx;
+            
+            % 调试检查：验证GIMP核心函数计算
+            if isnan(n) || isnan(nx) || isnan(ny)
+                warning('GIMP核心函数出现NaN - xi: [%.3f, %.3f], w1: %.3f, w2: %.3f', ...
+                    xi_norm_x, xi_norm_y, w_1, w_2);
+            end
         end
 
         %% # 获取形函数信息
