@@ -5,15 +5,15 @@
 % 作者: Zi-Qi Luo
 % 学校: 南京大学
 % 创建时间: 2025年10月 写于香港理工大学深圳研究院
-% 最后更新时间: 2025年11月4日
+% 最后更新时间: 2025年11月10日
 % ================================================================
 
 classdef Boundary_Conditions
     %% # 边界条件类 - 处理各种边界条件
     methods (Static)
-        %% # 预计算边界节点索引方法（优化版）
+        %% # 预计算边界节点索引方法
         function Grid = precompute_boundary_indices(Grid, bound_thickness)
-            % precompute_boundary_indices - 预计算边界节点索引（优化版）
+            % precompute_boundary_indices - 预计算边界节点索引
             %
             % 语法:
             %   Grid = Boundary_Conditions.precompute_boundary_indices(Grid)
@@ -27,29 +27,32 @@ classdef Boundary_Conditions
             %   Grid - 更新后的Grid_2D对象
             %
             % 说明:
-            %   预计算左、右、上、下边界的节点索引，使用向量化操作提高性能
-
+            %   预计算左、右、上、下边界的节点索引，用于高效边界条件处理
+            
             if nargin < 2
                 bound_thickness = 3;  % 默认边界厚度
             end
-
+            
             Grid.boundary_node_indices = struct();
-
-            % 预计算边界阈值
-            x_min_threshold = Grid.grid_limits(1) + bound_thickness * Grid.grid_size(1);
-            x_max_threshold = Grid.grid_limits(2) - bound_thickness * Grid.grid_size(1);
-            y_min_threshold = Grid.grid_limits(3) + bound_thickness * Grid.grid_size(2);
-            y_max_threshold = Grid.grid_limits(4) - bound_thickness * Grid.grid_size(2);
-
-            % 向量化计算边界节点索引
-            Grid.boundary_node_indices.left = find(Grid.grid_nodes(:,1) <= x_min_threshold);
-            Grid.boundary_node_indices.right = find(Grid.grid_nodes(:,1) >= x_max_threshold);
-            Grid.boundary_node_indices.bottom = find(Grid.grid_nodes(:,2) <= y_min_threshold);
-            Grid.boundary_node_indices.top = find(Grid.grid_nodes(:,2) >= y_max_threshold);
-
+            
+            % 左边界
+            left_indices = find(Grid.grid_nodes(:,1) <= Grid.grid_limits(1) + bound_thickness * Grid.grid_size(1));
+            Grid.boundary_node_indices.left = left_indices;
+            
+            % 右边界
+            right_indices = find(Grid.grid_nodes(:,1) >= Grid.grid_limits(2) - bound_thickness * Grid.grid_size(1));
+            Grid.boundary_node_indices.right = right_indices;
+            
+            % 下边界
+            bottom_indices = find(Grid.grid_nodes(:,2) <= Grid.grid_limits(3) + bound_thickness * Grid.grid_size(2));
+            Grid.boundary_node_indices.bottom = bottom_indices;
+            
+            % 上边界
+            top_indices = find(Grid.grid_nodes(:,2) >= Grid.grid_limits(4) - bound_thickness * Grid.grid_size(2));
+            Grid.boundary_node_indices.top = top_indices;
+            
             fprintf('预计算边界节点完成: 左边界 %d 节点, 右边界 %d 节点, 下边界 %d 节点, 上边界 %d 节点\n', ...
-                length(Grid.boundary_node_indices.left), length(Grid.boundary_node_indices.right), ...
-                length(Grid.boundary_node_indices.bottom), length(Grid.boundary_node_indices.top));
+                length(left_indices), length(right_indices), length(bottom_indices), length(top_indices));
         end
 
         %% # 设置边界条件方法
@@ -72,7 +75,7 @@ classdef Boundary_Conditions
             % 说明:
             %   在指定边界区域设置固定速度边界条件，使用精确的网格节点索引
 
-            tolerance = Grid.grid_size(1) * 0.01;  % 减小容差，更精确地找到边界节点
+            tolerance = Grid.grid_size(1) * 0.5;  % 增加容差，确保找到边界节点
 
             switch boundary_type
                 case 'left'
@@ -101,9 +104,8 @@ classdef Boundary_Conditions
             end
 
             % 输出调试信息
-            fprintf('设置边界条件: %s, 找到 %d 个节点 (目标区域: [%.1f,%.1f,%.1f,%.1f])\n', ...
-                boundary_type, length(nodes), boundary_coords(1), boundary_coords(2), ...
-                boundary_coords(3), boundary_coords(4));
+            fprintf('设置边界条件: %s, 找到 %d 个节点\n', boundary_type, length(nodes));
+            
 
             % 应用边界条件 - 向量化优化
             if fixed_dof(1)
@@ -177,8 +179,8 @@ classdef Boundary_Conditions
 
             % 检查边界节点索引是否已计算
             if isempty(Grid.boundary_node_indices) || ~isfield(Grid.boundary_node_indices, 'left')
-                % 如果没有预计算边界索引，使用传统方法
-                Grid = Boundary_Conditions.apply_bounce_boundary_legacy(Grid);
+                % 如果没有预计算边界索引，直接返回
+                warning('边界节点索引未预计算，无法应用反弹边界条件');
                 return;
             end
 
@@ -220,67 +222,6 @@ classdef Boundary_Conditions
             end
         end
 
-        %% # 传统反弹边界条件方法（兼容性）
-        function Grid = apply_bounce_boundary_legacy(Grid)
-            % apply_bounce_boundary_legacy - 传统反弹边界条件方法
-            %
-            % 语法:
-            %   Grid = Boundary_Conditions.apply_bounce_boundary_legacy(Grid)
-            %
-            % 输入参数:
-            %   Grid - Grid_2D对象
-            %
-            % 输出参数:
-            %   Grid - 更新后的Grid_2D对象
-            %
-            % 说明:
-            %   当预计算边界索引不可用时使用的传统反弹边界条件方法
-
-            % 获取网格参数
-            gridnum_x = Grid.gridnum_x;
-            gridnum_y = Grid.gridnum_y;
-            grid_node_num = Grid.grid_node_num;
-
-            % 处理左边界 (x = 0)
-            for j = 0:gridnum_y
-                node_idx = j + 1; % x=0, y=j
-                if node_idx <= grid_node_num
-                    if Grid.grid_velocity(node_idx, 1) < 0
-                        Grid.grid_velocity(node_idx, 1) = 0;
-                    end
-                end
-            end
-
-            % 处理右边界 (x = gridnum_x)
-            for j = 0:gridnum_y
-                node_idx = gridnum_x * (gridnum_y + 1) + j + 1;
-                if node_idx <= grid_node_num
-                    if Grid.grid_velocity(node_idx, 1) > 0
-                        Grid.grid_velocity(node_idx, 1) = 0;
-                    end
-                end
-            end
-
-            % 处理下边界 (y = 0)
-            for i = 0:gridnum_x
-                node_idx = i * (gridnum_y + 1) + 1;
-                if node_idx <= grid_node_num
-                    if Grid.grid_velocity(node_idx, 2) < 0
-                        Grid.grid_velocity(node_idx, 2) = 0;
-                    end
-                end
-            end
-
-            % 处理上边界 (y = gridnum_y)
-            for i = 0:gridnum_x
-                node_idx = i * (gridnum_y + 1) + gridnum_y + 1;
-                if node_idx <= grid_node_num
-                    if Grid.grid_velocity(node_idx, 2) > 0
-                        Grid.grid_velocity(node_idx, 2) = 0;
-                    end
-                end
-            end
-        end
 
         %% # 应用固定边界条件
         function Grid = apply_fixed_boundary(Grid)
@@ -300,8 +241,8 @@ classdef Boundary_Conditions
 
             % 检查边界节点索引是否已计算
             if isempty(Grid.boundary_node_indices) || ~isfield(Grid.boundary_node_indices, 'left')
-                % 如果没有预计算边界索引，使用传统方法
-                Grid = Boundary_Conditions.apply_fixed_boundary_legacy(Grid);
+                % 如果没有预计算边界索引，直接返回
+                warning('边界节点索引未预计算，无法应用固定边界条件');
                 return;
             end
 
@@ -317,59 +258,6 @@ classdef Boundary_Conditions
             Grid.grid_momentum(all_boundary_nodes, :) = 0;
         end
 
-        %% # 传统固定边界条件方法（兼容性）
-        function Grid = apply_fixed_boundary_legacy(Grid)
-            % apply_fixed_boundary_legacy - 传统固定边界条件方法
-            %
-            % 语法:
-            %   Grid = Boundary_Conditions.apply_fixed_boundary_legacy(Grid)
-            %
-            % 输入参数:
-            %   Grid - Grid_2D对象
-            %
-            % 输出参数:
-            %   Grid - 更新后的Grid_2D对象
-            %
-            % 说明:
-            %   当预计算边界索引不可用时使用的传统固定边界条件方法
-
-            % 获取网格参数
-            gridnum_x = Grid.gridnum_x;
-            gridnum_y = Grid.gridnum_y;
-            grid_node_num = Grid.grid_node_num;
-
-            % 处理左边界 (x = 0)
-            for j = 0:gridnum_y
-                node_idx = j + 1; % x=0, y=j
-                if node_idx <= grid_node_num
-                    Grid.grid_velocity(node_idx, :) = [0, 0];
-                end
-            end
-
-            % 处理右边界 (x = gridnum_x)
-            for j = 0:gridnum_y
-                node_idx = gridnum_x * (gridnum_y + 1) + j + 1;
-                if node_idx <= grid_node_num
-                    Grid.grid_velocity(node_idx, :) = [0, 0];
-                end
-            end
-
-            % 处理下边界 (y = 0)
-            for i = 0:gridnum_x
-                node_idx = i * (gridnum_y + 1) + 1;
-                if node_idx <= grid_node_num
-                    Grid.grid_velocity(node_idx, :) = [0, 0];
-                end
-            end
-
-            % 处理上边界 (y = gridnum_y)
-            for i = 0:gridnum_x
-                node_idx = i * (gridnum_y + 1) + gridnum_y + 1;
-                if node_idx <= grid_node_num
-                    Grid.grid_velocity(node_idx, :) = [0, 0];
-                end
-            end
-        end
 
         %% # 在P2G阶段应用固定边界条件
         function Grid = apply_fixed_boundary_P2G(Grid, dtime)
@@ -424,44 +312,28 @@ classdef Boundary_Conditions
             %
             % 说明:
             %   应用Grid中设置的固定速度边界条件
-
-            % 应用x方向固定边界 - 向量化优化
+            
+            % 应用x方向固定边界
             if ~isempty(Grid.Fixed_Vx) && size(Grid.Fixed_Vx, 1) > 1
-                valid_indices = Grid.Fixed_Vx(:,1) <= Grid.grid_node_num;
-                if any(valid_indices)
-                    valid_nodes = Grid.Fixed_Vx(valid_indices, 1);
-                    fixed_values = Grid.Fixed_Vx(valid_indices, 2);
-                    Grid.grid_velocity(valid_nodes, 1) = fixed_values;
-                    % 向量化计算动量
-                    Grid.grid_momentum(valid_nodes, 1) = Grid.grid_mass(valid_nodes) .* fixed_values;
-                    
-                    % 调试：检查边界条件应用
-                    for i = 1:length(valid_nodes)
-                        node_idx = valid_nodes(i);
-                        node_coord = Grid.grid_nodes(node_idx, :);
-                        if node_coord(1) <= Grid.grid_limits(1) + Grid.grid_size(1) || ...
-                           node_coord(1) >= Grid.grid_limits(2) - Grid.grid_size(1) || ...
-                           node_coord(2) <= Grid.grid_limits(3) + Grid.grid_size(2) || ...
-                           node_coord(2) >= Grid.grid_limits(4) - Grid.grid_size(2)
-                            % 边界节点
-                            if Grid.grid_mass(node_idx) < 1e-10
-                                warning('边界节点质量异常: 节点[%d] 位置[%.3f,%.3f] 质量=%.3e', ...
-                                    node_idx, node_coord(1), node_coord(2), Grid.grid_mass(node_idx));
-                            end
-                        end
+                for k = 1:size(Grid.Fixed_Vx, 1)
+                    node_idx = Grid.Fixed_Vx(k, 1);
+                    fixed_value = Grid.Fixed_Vx(k, 2);
+                    if node_idx <= Grid.grid_node_num
+                        Grid.grid_velocity(node_idx, 1) = fixed_value;
+                        Grid.grid_momentum(node_idx, 1) = Grid.grid_mass(node_idx) * fixed_value;
                     end
                 end
             end
-
-            % 应用y方向固定边界 - 向量化优化
+            
+            % 应用y方向固定边界
             if ~isempty(Grid.Fixed_Vy) && size(Grid.Fixed_Vy, 1) > 1
-                valid_indices = Grid.Fixed_Vy(:,1) <= Grid.grid_node_num;
-                if any(valid_indices)
-                    valid_nodes = Grid.Fixed_Vy(valid_indices, 1);
-                    fixed_values = Grid.Fixed_Vy(valid_indices, 2);
-                    Grid.grid_velocity(valid_nodes, 2) = fixed_values;
-                    % 向量化计算动量
-                    Grid.grid_momentum(valid_nodes, 2) = Grid.grid_mass(valid_nodes) .* fixed_values;
+                for k = 1:size(Grid.Fixed_Vy, 1)
+                    node_idx = Grid.Fixed_Vy(k, 1);
+                    fixed_value = Grid.Fixed_Vy(k, 2);
+                    if node_idx <= Grid.grid_node_num
+                        Grid.grid_velocity(node_idx, 2) = fixed_value;
+                        Grid.grid_momentum(node_idx, 2) = Grid.grid_mass(node_idx) * fixed_value;
+                    end
                 end
             end
         end

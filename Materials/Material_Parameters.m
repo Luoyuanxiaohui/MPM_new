@@ -11,7 +11,7 @@ classdef Material_Parameters
     %% # 材料参数管理类 - 统一管理材料参数和本构模型
     properties (SetAccess = private)
         % 材料参数
-        material_type = 1;          % 材料类型 (1:弹性, 2:弹塑性)
+        material_type = 1;          % 材料类型 (1:弹性, 2:Mohr-Coulomb)
         E = 0;                      % 杨氏模量
         nu = 0;                     % 泊松比
         phi = 0;                    % 内摩擦角 (弹塑性)
@@ -32,9 +32,9 @@ classdef Material_Parameters
         function obj = Material_Parameters(material_type, E, nu, rho, varargin)
             % 材料参数构造函数
             % 输入:
-            %   material_type: 材料类型 (1:弹性, 2:弹塑性)
+            %   material_type: 材料类型 (1:弹性, 3:Mohr-Coulomb)
             %   E: 杨氏模量, nu: 泊松比, rho: 密度
-            %   可选参数 (弹塑性): phi, dia, coh
+            %   可选参数 (Mohr-Coulomb): phi, dia, coh
 
             % 设置基本参数
             obj.material_type = material_type;
@@ -42,7 +42,7 @@ classdef Material_Parameters
             obj.nu = nu;
             obj.rho = rho;
 
-            % 设置弹塑性参数
+            % 设置Mohr-Coulomb参数
             if material_type == 2
                 if nargin >= 6
                     obj.phi = varargin{1};
@@ -87,7 +87,7 @@ classdef Material_Parameters
             switch obj.material_type
                 case 1  % 弹性
                     constitutive_params = [obj.E, obj.nu];
-                case 2  % 弹塑性
+                case 2  % Mohr-Coulomb
                     constitutive_params = [obj.E, obj.nu, obj.phi, obj.dia, obj.coh];
                 otherwise
                     error('不支持的材料类型: %d', obj.material_type);
@@ -98,10 +98,10 @@ classdef Material_Parameters
         function stress = compute_stress(obj, strain, deformation_gradient)
             % 使用本构模型计算应力
             % 输入:
-            %   strain: 应变张量 [ε_xx, ε_yy, ε_xy]
+            %   strain: 应变张量 [ε_xx, ε_yy, ε_xy, ε_z] (4分量)
             %   deformation_gradient: 变形梯度 [F11, F12, F21, F22]
             % 输出:
-            %   stress: 柯西应力 [σ_xx, σ_yy, σ_xy]
+            %   stress: 柯西应力 [σ_xx, σ_yy, σ_z, σ_xy] (4分量)
 
             constitutive_params = obj.get_constitutive_parameters();
             stress = obj.constitutive_model.compute_stress(strain, deformation_gradient, constitutive_params);
@@ -120,7 +120,7 @@ classdef Material_Parameters
                 'model_name', obj.constitutive_model.model_name ...
                 );
 
-            % 添加弹塑性参数
+            % 添加Mohr-Coulomb参数
             if obj.material_type == 2
                 info.phi = obj.phi;
                 info.dia = obj.dia;
@@ -156,9 +156,9 @@ classdef Material_Parameters
             material = Material_Parameters(1, E, nu, rho);
         end
 
-        %% # 创建弹塑性材料
-        function material = create_elastoplastic(E, nu, rho, phi, dia, coh)
-            % 创建弹塑性材料
+        %% # 创建Mohr-Coulomb材料
+        function material = create_mohrcoulomb(E, nu, rho, phi, dia, coh)
+            % 创建Mohr-Coulomb材料
             material = Material_Parameters(2, E, nu, rho, phi, dia, coh);
         end
     end

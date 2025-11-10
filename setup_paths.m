@@ -51,7 +51,7 @@ files_to_check = {
     'Core/Particle_2D.m',
     'Materials/Constitutive_Model_Base.m',
     'Materials/Elastic_Model.m',
-    'Materials/Elastoplastic_Model.m',
+    'Materials/MohrCoulomb_Model.m',
     'Materials/Constitutive_Model_Factory.m',
     'Materials/Material_Parameters.m',
     'Visualization/PlotConfig.m',

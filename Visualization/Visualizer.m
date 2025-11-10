@@ -69,7 +69,7 @@ classdef Visualizer
             [value, color_label] = PlotConfig.get_field_value(Particle, field_name);
             title_text = PlotConfig.get_field_title(field_name);
             title_text = ['Final ' title_text];
-
+            
             h = PlotConfig.plot_contour(h_ax, Particle, field_name, title_text, Grid.grid_limits);
 
             % 添加暂停确保图形显示
@@ -94,8 +94,10 @@ classdef Visualizer
                     value = data.particle_stress(:, 1);
                 case 'stress_yy'
                     value = data.particle_stress(:, 2);
+                case 'stress_z'
+                    value = data.particle_stress(:, 3);  % σ_z现在是第3分量
                 case 'stress_xy'
-                    value = data.particle_stress(:, 3);
+                    value = data.particle_stress(:, 4);  % σ_xy现在是第4分量
                 case 'velocity_x'
                     value = data.particle_velocity(:, 1);
                 case 'velocity_y'
@@ -106,32 +108,48 @@ classdef Visualizer
                     value = data.particle_strain(:, 2);
                 case 'strain_xy'
                     value = data.particle_strain(:, 3);
+                case 'plastic_strain_xx'
+                    value = data.particle_plastic_strain(:, 1);
+                case 'plastic_strain_yy'
+                    value = data.particle_plastic_strain(:, 2);
+                case 'plastic_strain_xy'
+                    value = data.particle_plastic_strain(:, 3);
+                case 'plastic_strain_z'
+                    value = data.particle_plastic_strain(:, 4);
+                case 'plastic_strain_equivalent'
+                    % 计算等效塑性应变: ε_p_eq = √(2/3 * ε_p_ij : ε_p_ij)
+                    plastic_strain = data.particle_plastic_strain;
+                    value = sqrt(2/3 * (plastic_strain(:,1).^2 + plastic_strain(:,2).^2 + ...
+                                       plastic_strain(:,3).^2 + plastic_strain(:,4).^2));
+                case 'elastic_strain_xx'
+                    value = data.particle_elastic_strain(:, 1);
+                case 'elastic_strain_yy'
+                    value = data.particle_elastic_strain(:, 2);
+                case 'elastic_strain_xy'
+                    value = data.particle_elastic_strain(:, 3);
                 otherwise
                     value = data.particle_stress(:, 1);
             end
         end
 
         %% # 绘制指定时间步云图
-        function plot_timestep_cloud(step, field_name, Grid, data_dir, data)
+        function plot_timestep_cloud(step, field_name, Grid, data_dir)
             % plot_timestep_cloud - 绘制指定时间步云图
             %
             % 语法:
             %   Visualizer.plot_timestep_cloud(step, field_name, Grid)
             %   Visualizer.plot_timestep_cloud(step, field_name, Grid, data_dir)
-            %   Visualizer.plot_timestep_cloud(step, field_name, Grid, data_dir, data)
             %
             % 输入参数:
             %   step - 时间步数
             %   field_name - 物理量名称
             %   Grid - Grid_2D对象
             %   data_dir - 数据目录 (包含HDF5文件的目录)
-            %   data - 预加载的数据结构 (可选)
             if nargin < 4
                 data_dir = './output';
             end
-            if nargin < 5
-                data = DataManager.load_timestep_data(step, data_dir);
-            end
+
+            data = DataManager.load_timestep_data(step, data_dir);
             if isempty(data)
                 warning('无法加载时间步 %d 的数据', step);
                 return;
@@ -141,28 +159,85 @@ classdef Visualizer
 
             % 显示网格和边界条件
             Grid.show_grid();
-            Grid.show_boundary();
+            h_boundary = Grid.show_boundary();
             hold on;
 
             % 使用与实时动画相同的云图绘制方法
             full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
                 PlotConfig.get_field_title(field_name), step, data.time);
-
+            
             % 创建临时Particle对象用于显示云图
             temp_particle = Particle_2D();
             temp_particle.particles_coord = data.particles_coord;
             temp_particle.particle_stress = data.particle_stress;
             temp_particle.particle_velocity = data.particle_velocity;
             temp_particle.particle_strain = data.particle_strain;
-
+            
             % 使用统一方法获取物理量值
             value = Visualizer.get_field_value_from_data(data, field_name);
-
+            
             % 使用与实时动画相同的show_value方法
             h_particles = temp_particle.show_value(value, Grid.grid_limits);
             PlotConfig.apply_colormap(h_ax);
             colorbar;
             title(full_title, 'FontSize', PlotConfig.Font.TitleSize, 'FontName', PlotConfig.Font.Name);
+
+            % 添加初始区域虚线（与实时动画保持一致）
+            try
+                % 尝试从HDF5文件读取初始区域
+                h5_file = sprintf('%s/mpm_simulation.h5', data_dir);
+                particle_region = h5read(h5_file, '/metadata/particles_region');
+                
+                x_min = particle_region(1);
+                x_max = particle_region(2);
+                y_min = particle_region(3);
+                y_max = particle_region(4);
+                x_rect = [x_min, x_max, x_max, x_min, x_min];
+                y_rect = [y_min, y_min, y_max, y_max, y_min];
+                h_initial = plot(h_ax, x_rect, y_rect, 'k--', 'LineWidth', PlotConfig.get_boundary_line_width(), ...
+                    'Color', PlotConfig.get_boundary_color(), 'DisplayName', 'Initial Region');
+                
+                % 添加完整图例（边界条件、质点、初始区域）
+                legend_entries = {};
+                legend_handles = [];
+                
+                % 添加边界条件图例 - 显示Fixed X Y/Fixed X/Fixed Y信息
+                if ~isempty(h_boundary)
+                    for i = 1:length(h_boundary)
+                        if isvalid(h_boundary(i))
+                            legend_handles(end+1) = h_boundary(i);
+                            switch h_boundary(i).DisplayName
+                                case 'Fixed XY'
+                                    legend_entries{end+1} = 'Fixed XY';
+                                case 'Fixed X'
+                                    legend_entries{end+1} = 'Fixed X';
+                                case 'Fixed Y'
+                                    legend_entries{end+1} = 'Fixed Y';
+                                otherwise
+                                    legend_entries{end+1} = 'Boundary';
+                            end
+                        end
+                    end
+                end
+                
+                % 添加质点图例
+                if ~isempty(h_particles) && isvalid(h_particles)
+                    legend_handles(end+1) = h_particles;
+                    legend_entries{end+1} = 'Particles';
+                end
+                
+                % 添加初始区域图例
+                if ~isempty(h_initial) && isvalid(h_initial)
+                    legend_handles(end+1) = h_initial;
+                    legend_entries{end+1} = 'Initial Region';
+                end
+                
+                if ~isempty(legend_handles)
+                    legend(legend_handles, legend_entries, 'Location', 'northeast', 'AutoUpdate', 'off');
+                end
+            catch
+                % 如果无法读取初始区域，跳过
+            end
 
             % 保存图片到后处理目录的images文件夹
             after_processing_dir = sprintf('%s/after_processing', data_dir);
@@ -170,7 +245,7 @@ classdef Visualizer
             if ~exist(images_dir, 'dir')
                 mkdir(images_dir);
             end
-
+            
             saveas(gcf, sprintf('%s/cloud_%s_step%06d.png', images_dir, field_name, step));
             fprintf('已保存云图: %s/cloud_%s_step%06d.png\n', images_dir, field_name, step);
 
@@ -178,6 +253,124 @@ classdef Visualizer
             pause(0.2);
         end
 
+        %% # 使用预加载数据绘制指定时间步云图
+        function plot_timestep_cloud_with_data(step, field_name, Grid, data_dir, data)
+            % plot_timestep_cloud_with_data - 使用预加载数据绘制指定时间步云图
+            %
+            % 语法:
+            %   Visualizer.plot_timestep_cloud_with_data(step, field_name, Grid, data_dir, data)
+            %
+            % 输入参数:
+            %   step - 时间步数
+            %   field_name - 物理量名称
+            %   Grid - Grid_2D对象
+            %   data_dir - 数据目录 (用于保存路径)
+            %   data - 预加载的数据结构
+            %
+            % 说明:
+            %   与plot_timestep_cloud功能相同，但使用预加载数据避免重复读取HDF5文件
+            if isempty(data)
+                warning('预加载数据为空，无法绘制云图');
+                return;
+            end
+
+            [h_fig, h_ax] = PlotConfig.create_figure();
+
+            % 显示网格和边界条件
+            Grid.show_grid();
+            h_boundary = Grid.show_boundary();
+            hold on;
+
+            % 使用与实时动画相同的云图绘制方法
+            full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
+                PlotConfig.get_field_title(field_name), step, data.time);
+            
+            % 创建临时Particle对象用于显示云图
+            temp_particle = Particle_2D();
+            temp_particle.particles_coord = data.particles_coord;
+            temp_particle.particle_stress = data.particle_stress;
+            temp_particle.particle_velocity = data.particle_velocity;
+            temp_particle.particle_strain = data.particle_strain;
+            
+            % 使用统一方法获取物理量值
+            value = Visualizer.get_field_value_from_data(data, field_name);
+            
+            % 使用与实时动画相同的show_value方法
+            h_particles = temp_particle.show_value(value, Grid.grid_limits);
+            PlotConfig.apply_colormap(h_ax);
+            colorbar;
+            title(full_title, 'FontSize', PlotConfig.Font.TitleSize, 'FontName', PlotConfig.Font.Name);
+
+            % 添加初始区域虚线（与实时动画保持一致）
+            try
+                % 尝试从HDF5文件读取初始区域
+                h5_file = sprintf('%s/mpm_simulation.h5', data_dir);
+                particle_region = h5read(h5_file, '/metadata/particles_region');
+                
+                x_min = particle_region(1);
+                x_max = particle_region(2);
+                y_min = particle_region(3);
+                y_max = particle_region(4);
+                x_rect = [x_min, x_max, x_max, x_min, x_min];
+                y_rect = [y_min, y_min, y_max, y_max, y_min];
+                h_initial = plot(h_ax, x_rect, y_rect, 'k--', 'LineWidth', PlotConfig.get_boundary_line_width(), ...
+                    'Color', PlotConfig.get_boundary_color(), 'DisplayName', 'Initial Region');
+                
+                % 添加完整图例（边界条件、质点、初始区域）
+                legend_entries = {};
+                legend_handles = [];
+                
+                % 添加边界条件图例 - 显示Fixed X Y/Fixed X/Fixed Y信息
+                if ~isempty(h_boundary)
+                    for i = 1:length(h_boundary)
+                        if isvalid(h_boundary(i))
+                            legend_handles(end+1) = h_boundary(i);
+                            switch h_boundary(i).DisplayName
+                                case 'Fixed XY'
+                                    legend_entries{end+1} = 'Fixed XY';
+                                case 'Fixed X'
+                                    legend_entries{end+1} = 'Fixed X';
+                                case 'Fixed Y'
+                                    legend_entries{end+1} = 'Fixed Y';
+                                otherwise
+                                    legend_entries{end+1} = 'Boundary';
+                            end
+                        end
+                    end
+                end
+                
+                % 添加质点图例
+                if ~isempty(h_particles) && isvalid(h_particles)
+                    legend_handles(end+1) = h_particles;
+                    legend_entries{end+1} = 'Particles';
+                end
+                
+                % 添加初始区域图例
+                if ~isempty(h_initial) && isvalid(h_initial)
+                    legend_handles(end+1) = h_initial;
+                    legend_entries{end+1} = 'Initial Region';
+                end
+                
+                if ~isempty(legend_handles)
+                    legend(legend_handles, legend_entries, 'Location', 'northeast', 'AutoUpdate', 'off');
+                end
+            catch
+                % 如果无法读取初始区域，跳过
+            end
+
+            % 保存图片到后处理目录的images文件夹
+            after_processing_dir = sprintf('%s/after_processing', data_dir);
+            images_dir = sprintf('%s/images', after_processing_dir);
+            if ~exist(images_dir, 'dir')
+                mkdir(images_dir);
+            end
+            
+            saveas(gcf, sprintf('%s/cloud_%s_step%06d.png', images_dir, field_name, step));
+            fprintf('已保存云图: %s/cloud_%s_step%06d.png\n', images_dir, field_name, step);
+
+            % 添加暂停确保图形显示
+            pause(0.2);
+        end
 
         %% # 生成动画
         function generate_animation(field_name, Grid, data_dir, fps)
@@ -215,8 +408,9 @@ classdef Visualizer
                 return;
             end
 
-            % 获取所有保存的时间步（使用DataManager直接读取）
-            saved_steps = DataManager.get_saved_timesteps(data_dir);
+            % 获取所有保存的时间步（使用DataManager检测保存间隔）
+            save_interval = DataManager.get_save_interval(data_dir);
+            saved_steps = save_interval:save_interval:total_steps;
             if isempty(saved_steps)
                 warning('HDF5文件中没有保存的时间步数据');
                 return;
@@ -243,37 +437,90 @@ classdef Visualizer
                     continue;
                 end
 
-                % 确保使用正确的figure和axes
-                figure(h_fig);
-                axes(h_ax);
-
                 % 清除当前图窗内容但不重置图窗设置
                 cla(h_ax);
 
                 % 显示网格和边界条件
                 Grid.show_grid();
-                Grid.show_boundary();
+                h_boundary = Grid.show_boundary();
                 hold(h_ax, 'on');
 
                 % 使用与实时动画相同的云图绘制方法
                 full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
                     PlotConfig.get_field_title(field_name), saved_steps(i), data.time);
-
+                
                 % 创建临时Particle对象用于显示云图
                 temp_particle = Particle_2D();
                 temp_particle.particles_coord = data.particles_coord;
                 temp_particle.particle_stress = data.particle_stress;
                 temp_particle.particle_velocity = data.particle_velocity;
                 temp_particle.particle_strain = data.particle_strain;
-
+                
                 % 使用统一方法获取物理量值
                 value = Visualizer.get_field_value_from_data(data, field_name);
-
+                
                 % 使用与实时动画相同的show_value方法
                 h_particles = temp_particle.show_value(value, Grid.grid_limits);
                 PlotConfig.apply_colormap(h_ax);
                 colorbar;
                 title(full_title, 'FontSize', PlotConfig.Font.TitleSize, 'FontName', PlotConfig.Font.Name);
+
+                % 添加初始区域虚线（与实时动画保持一致）
+                try
+                    % 尝试从HDF5文件读取初始区域
+                    h5_file = sprintf('%s/mpm_simulation.h5', data_dir);
+                    particle_region = h5read(h5_file, '/metadata/particles_region');
+                    
+                    x_min = particle_region(1);
+                    x_max = particle_region(2);
+                    y_min = particle_region(3);
+                    y_max = particle_region(4);
+                    x_rect = [x_min, x_max, x_max, x_min, x_min];
+                    y_rect = [y_min, y_min, y_max, y_max, y_min];
+                    h_initial = plot(h_ax, x_rect, y_rect, 'k--', 'LineWidth', PlotConfig.get_boundary_line_width(), ...
+                        'Color', PlotConfig.get_boundary_color(), 'DisplayName', 'Initial Region');
+                    
+                    % 添加完整图例（边界条件、质点、初始区域）
+                    legend_entries = {};
+                    legend_handles = [];
+                    
+                    % 添加边界条件图例 - 显示Fixed X Y/Fixed X/Fixed Y信息
+                    if ~isempty(h_boundary)
+                        for j = 1:length(h_boundary)
+                            if isvalid(h_boundary(j))
+                                legend_handles(end+1) = h_boundary(j);
+                                switch h_boundary(j).DisplayName
+                                    case 'Fixed XY'
+                                        legend_entries{end+1} = 'Fixed XY';
+                                    case 'Fixed X'
+                                        legend_entries{end+1} = 'Fixed X';
+                                    case 'Fixed Y'
+                                        legend_entries{end+1} = 'Fixed Y';
+                                    otherwise
+                                        legend_entries{end+1} = 'Boundary';
+                                end
+                            end
+                        end
+                    end
+                    
+                    % 添加质点图例
+                    if ~isempty(h_particles) && isvalid(h_particles)
+                        legend_handles(end+1) = h_particles;
+                        legend_entries{end+1} = 'Particles';
+                    end
+                    
+                    % 添加初始区域图例
+                    if ~isempty(h_initial) && isvalid(h_initial)
+                        legend_handles(end+1) = h_initial;
+                        legend_entries{end+1} = 'Initial Region';
+                    end
+                    
+                    if ~isempty(legend_handles)
+                        legend(legend_handles, legend_entries, 'Location', 'northeast', 'AutoUpdate', 'off');
+                    end
+                catch
+                    % 如果无法读取初始区域，跳过
+                end
 
                 % 捕获帧并保存为GIF
                 frame = getframe(h_fig);
@@ -299,74 +546,136 @@ classdef Visualizer
         end
 
 
-        %% # 更新实时动画
-        function update_realtime_animation(Grid, Particle, title_text, h_fig, h_ax, particle_region)
-            % update_realtime_animation - 更新实时动画显示
+        %% # 更新实时动画（改进版本）
+        function update_realtime_animation(Grid, Particle, title_text, particle_region)
+            % update_realtime_animation - 更新实时动画显示（改进版本）
             %
             % 语法:
             %   Visualizer.update_realtime_animation(Grid, Particle, title_text)
-            %   Visualizer.update_realtime_animation(Grid, Particle, title_text, h_fig, h_ax)
-            %   Visualizer.update_realtime_animation(Grid, Particle, title_text, h_fig, h_ax, particle_region)
+            %   Visualizer.update_realtime_animation(Grid, Particle, title_text, particle_region)
             %
             % 输入参数:
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
             %   title_text - 标题文本
-            %   h_fig - figure句柄 (可选)
-            %   h_ax - axes句柄 (可选)
-            %   particle_region - 初始质点区域 [xmin, xmax, ymin, ymax] (可选，用于绘制初始构型虚线)
+            %   particle_region - 初始质点区域 [xmin, xmax, ymin, ymax] (可选)
             %
             % 说明:
-            %   更新实时动画显示，使用与初始化相同的配置
+            %   改进版本：每次更新完全重绘，同时显示初始构型虚线框和当前质点填充云图
+            %   修复图例缺失、图例遮挡、多图窗等问题
             if nargin < 4
-                h_fig = gcf;
+                particle_region = [];
             end
-            if nargin < 5
-                h_ax = gca;
-            end
-
-            % 确保使用正确的figure和axes
-            figure(h_fig);
-            axes(h_ax);
-
-            % 清除当前图窗内容但不重置图窗设置
+            
+            % 获取当前图窗和坐标轴
+            h_fig = gcf;
+            h_ax = gca;
+            
+            % 清除所有内容（完全重绘）
             cla(h_ax);
-
-            % 显示网格和边界条件
+            
+            % 重新绘制背景网格
             Grid.show_grid();
-            Grid.show_boundary();
-            hold(h_ax, 'on');
-
-            % 绘制初始构型虚线
-            if nargin >= 6 && ~isempty(particle_region)
+            hold on;
+            
+            % 重新绘制边界条件 - 显示Fixed X Y/Fixed X/Fixed Y信息
+            h_boundary = Grid.show_boundary();
+            
+            % 重新绘制初始区域虚线（如果提供）
+            if ~isempty(particle_region)
                 x_min = particle_region(1);
                 x_max = particle_region(2);
                 y_min = particle_region(3);
                 y_max = particle_region(4);
                 x_rect = [x_min, x_max, x_max, x_min, x_min];
                 y_rect = [y_min, y_min, y_max, y_max, y_min];
-                plot(x_rect, y_rect, 'k--', 'LineWidth', PlotConfig.get_boundary_line_width(), ...
+                
+                % 只绘制黑色虚线边界，没有填充
+                h_initial = plot(x_rect, y_rect, 'k--', 'LineWidth', PlotConfig.get_boundary_line_width(), ...
                     'Color', PlotConfig.get_boundary_color(), 'DisplayName', 'Initial Region');
             end
-
-            % 使用统一方法获取当前应力值
+            
+            % 重新绘制质点云图（填充显示）
             current_stress = Particle.particle_stress(:,1); % 默认显示x方向应力
-
-            % 重新绘制质点云图 - 使用与初始化相同的方法
-            h_particles = Particle.show_value(current_stress, Grid.grid_limits);
-
+            
+            % 使用统一配置的云图参数
+            value_size = PlotConfig.get_value_size();
+            value_edge_color = PlotConfig.get_value_edge_color();
+            value_edge_alpha = PlotConfig.get_value_edge_alpha();
+            
+            % 启用质点的图例显示
+            h_particles = scatter(Particle.particles_coord(:,1), Particle.particles_coord(:,2), ...
+                value_size, current_stress, 'filled', ...
+                'DisplayName', 'Particles'); % 启用云图的legend显示
+            h_particles.MarkerEdgeColor = value_edge_color;
+            h_particles.MarkerEdgeAlpha = value_edge_alpha;
+            
+            % 坐标轴设置 - 使用Grid对象的固定范围
+            axis('equal');
+            xlim(Grid.grid_limits(1:2));
+            ylim(Grid.grid_limits(3:4));
+            
+            % 颜色映射 - 使用统一配置
+            PlotConfig.apply_colormap(gca);
+            colorbar;
+            box on;
+            
             % 更新颜色映射范围以反映当前应力值
             if ~isempty(current_stress) && ~all(isnan(current_stress))
-                caxis(h_ax, [min(current_stress), max(current_stress)]);
+                stress_min = min(current_stress);
+                stress_max = max(current_stress);
+                % 确保颜色映射范围有效
+                if stress_min == stress_max
+                    % 如果所有值相同，设置一个小的范围
+                    caxis([stress_min - 1e-6, stress_max + 1e-6]);
+                else
+                    caxis([stress_min, stress_max]);
+                end
             end
-
-            % 应用颜色映射
-            PlotConfig.apply_colormap(h_ax);
-            colorbar;
-
+            
+            % 添加完整图例（边界条件、质点、初始区域）
+            legend_entries = {};
+            legend_handles = [];
+            
+            % 添加边界条件图例 - 显示Fixed X Y/Fixed X/Fixed Y信息
+            if ~isempty(h_boundary)
+                for i = 1:length(h_boundary)
+                    if isvalid(h_boundary(i))
+                        legend_handles(end+1) = h_boundary(i);
+                        switch h_boundary(i).DisplayName
+                            case 'Fixed XY'
+                                legend_entries{end+1} = 'Fixed XY';
+                            case 'Fixed X'
+                                legend_entries{end+1} = 'Fixed X';
+                            case 'Fixed Y'
+                                legend_entries{end+1} = 'Fixed Y';
+                            otherwise
+                                legend_entries{end+1} = 'Boundary';
+                        end
+                    end
+                end
+            end
+            
+            % 添加质点图例
+            if ~isempty(h_particles) && isvalid(h_particles)
+                legend_handles(end+1) = h_particles;
+                legend_entries{end+1} = 'Particles';
+            end
+            
+            % 添加初始区域图例
+            if exist('h_initial', 'var') && ~isempty(h_initial) && isvalid(h_initial)
+                legend_handles(end+1) = h_initial;
+                legend_entries{end+1} = 'Initial Region';
+            end
+            
+            if ~isempty(legend_handles)
+                % 使用最佳位置，避免遮挡图形内容
+                legend(legend_handles, legend_entries, 'Location', 'best', 'AutoUpdate', 'off');
+            end
+            
             % 更新标题
-            title(h_ax, title_text, 'FontSize', PlotConfig.Font.TitleSize);
-
+            title(title_text, 'FontSize', PlotConfig.Font.TitleSize);
+            
             % 强制刷新显示
             drawnow;
         end
@@ -417,38 +726,20 @@ classdef Visualizer
             initial_coords = [];
             try
                 % 尝试从initial组读取初始坐标
-                initial_coords = h5read(h5_file, '/initial/particles_coord');
+                initial_coords = h5read(h5_file, '/initial/particles_coord')';
                 fprintf('   从initial组读取初始坐标\n');
-                
-                % 确保数据维度正确：如果数据是2xN格式，转置为Nx2
-                if size(initial_coords, 1) == 2 && size(initial_coords, 2) > 2
-                    initial_coords = initial_coords';
-                    fprintf('   初始坐标数据已转置为 %dx%d 格式\n', size(initial_coords));
-                end
             catch ME1
                 try
                     % 尝试读取第一个保存的时间步
                     first_step = selected_steps(1);
                     step_group = sprintf('/timestep_%06d', first_step);
-                    initial_coords = h5read(h5_file, [step_group '/particles_coord']);
+                    initial_coords = h5read(h5_file, [step_group '/particles_coord'])';
                     fprintf('   从时间步 %d 读取初始坐标\n', first_step);
-                    
-                    % 确保数据维度正确
-                    if size(initial_coords, 1) == 2 && size(initial_coords, 2) > 2
-                        initial_coords = initial_coords';
-                        fprintf('   初始坐标数据已转置为 %dx%d 格式\n', size(initial_coords));
-                    end
                 catch ME2
                     try
                         % 尝试读取时间步000001
-                        initial_coords = h5read(h5_file, '/timestep_000001/particles_coord');
+                        initial_coords = h5read(h5_file, '/timestep_000001/particles_coord')';
                         fprintf('   从时间步000001读取初始坐标\n');
-                        
-                        % 确保数据维度正确
-                        if size(initial_coords, 1) == 2 && size(initial_coords, 2) > 2
-                            initial_coords = initial_coords';
-                            fprintf('   初始坐标数据已转置为 %dx%d 格式\n', size(initial_coords));
-                        end
                     catch ME3
                         try
                             % 尝试从metadata读取初始区域并生成近似坐标
@@ -476,25 +767,25 @@ classdef Visualizer
                 neutral_axis_data = [];
                 return;
             end
-
+            
             beam_height = max(initial_coords(:,2)) - min(initial_coords(:,2));
             if beam_height <= 0
                 warning('梁高度无效，无法计算中性轴');
                 neutral_axis_data = [];
                 return;
             end
-
+            
             neutral_axis_y = min(initial_coords(:,2)) + beam_height / 2;
-
+            
             % 找到初始位置在中性轴附近的质点索引
             neutral_axis_tolerance = beam_height * 0.05; % 5% 容差，更精确
             neutral_particle_indices = find(abs(initial_coords(:,2) - neutral_axis_y) < neutral_axis_tolerance);
-
+            
             if isempty(neutral_particle_indices)
                 warning('未找到初始位置在中性轴附近的质点，尝试扩大容差范围');
                 neutral_axis_tolerance = beam_height * 0.1; % 扩大容差到10%
                 neutral_particle_indices = find(abs(initial_coords(:,2) - neutral_axis_y) < neutral_axis_tolerance);
-
+                
                 if isempty(neutral_particle_indices)
                     warning('仍然未找到初始位置在中性轴附近的质点');
                     neutral_axis_data = [];
@@ -524,11 +815,11 @@ classdef Visualizer
                 % 计算竖向位移 - 使用相同的质点索引
                 vertical_displacement = current_coords(neutral_particle_indices, 2) - initial_coords(neutral_particle_indices, 2);
                 x_coords = initial_coords(neutral_particle_indices, 1); % 使用初始x坐标
-
+                
                 % 按x坐标排序
                 [sorted_x, sort_idx] = sort(x_coords);
                 sorted_displacement = vertical_displacement(sort_idx);
-
+                
                 neutral_axis_data{i} = [data.time * ones(size(sorted_x)), sorted_x, sorted_displacement];
                 valid_steps = valid_steps + 1;
             end
@@ -594,37 +885,37 @@ classdef Visualizer
             % 绘制所有有效时间步的中性轴变形
             total_steps = length(neutral_axis_data);
             valid_steps = 0;
-
+            
             % 定义丰富的颜色、线型和标记组合
             colors = {'b', 'r', 'g', 'm', 'c', 'k', [0.5 0.5 0.5], [0.8 0.2 0.2], [0.2 0.8 0.2], [0.2 0.2 0.8]};
             line_styles = {'-', '--', ':', '-.'};
             markers = {'o', 's', '^', 'd', 'v', '>', '<', 'p', 'h', '*'};
-
+            
             legend_entries = {};
             plot_handles = [];
-
+            
             % 绘制所有有效的时间步
             for step_idx = 1:total_steps
                 if ~isempty(neutral_axis_data{step_idx})
                     data = neutral_axis_data{step_idx};
                     valid_steps = valid_steps + 1;
-
+                    
                     % 为每个时间步选择不同的样式组合
                     color_idx = mod(valid_steps-1, length(colors)) + 1;
                     line_idx = mod(valid_steps-1, length(line_styles)) + 1;
                     marker_idx = mod(valid_steps-1, length(markers)) + 1;
-
+                    
                     % 绘制曲线并保存句柄
                     h = plot(data(:,2), data(:,3), ...
-                        [colors{color_idx} line_styles{line_idx}], ...
-                        'LineWidth', PlotConfig.get_plot_line_width(), ...
-                        'Marker', markers{marker_idx}, ...
-                        'MarkerSize', 4, ...
-                        'MarkerFaceColor', colors{color_idx}, ...
-                        'MarkerEdgeColor', colors{color_idx});
-
+                         [colors{color_idx} line_styles{line_idx}], ...
+                         'LineWidth', PlotConfig.get_plot_line_width(), ...
+                         'Marker', markers{marker_idx}, ...
+                         'MarkerSize', 4, ...
+                         'MarkerFaceColor', colors{color_idx}, ...
+                         'MarkerEdgeColor', colors{color_idx});
+                    
                     plot_handles(end+1) = h;
-
+                    
                     time_value = data(1,1);
                     if time_value == 0
                         legend_entries{end+1} = 'Initial State';
@@ -636,9 +927,10 @@ classdef Visualizer
                     hold on;
                 end
             end
-
+            
             % 确保图例条目数量与有效步数匹配
             if length(legend_entries) ~= valid_steps
+                fprintf('   警告: 图例条目数量(%d)与有效步数(%d)不匹配，重新创建图例\n', length(legend_entries), valid_steps);
                 legend_entries = cell(1, valid_steps);
                 for i = 1:valid_steps
                     if i == 1
@@ -650,28 +942,28 @@ classdef Visualizer
                     end
                 end
             end
-
+            
             % 使用统一配置设置专业绘图样式
             xlabel('Beam Length (m)', 'FontSize', PlotConfig.Font.LabelSize, 'FontName', PlotConfig.Font.Name);
             ylabel('Neutral Axis Vertical Displacement (m)', 'FontSize', PlotConfig.Font.LabelSize, 'FontName', PlotConfig.Font.Name);
             title('Neutral Axis Vertical Deformation', 'FontSize', PlotConfig.Font.TitleSize, 'FontName', PlotConfig.Font.Name);
             grid on;
-
+            
             % 添加专业框线（上框线和右框线）
             PlotConfig.add_professional_box(h_ax);
-
+            
             % 简化图例处理 - 只显示关键时间步
             if valid_steps > 0
                 % 选择关键时间步：初始、1/4、1/2、3/4、最终
                 key_indices = [1, max(1, floor(valid_steps/4)), floor(valid_steps/2), ...
-                    min(valid_steps, floor(3*valid_steps/4)), valid_steps];
+                              min(valid_steps, floor(3*valid_steps/4)), valid_steps];
                 key_indices = unique(key_indices); % 确保不重复
                 key_indices = key_indices(key_indices <= valid_steps); % 确保不超出范围
-
+                
                 % 创建关键时间步的图例句柄和标签
                 key_handles = plot_handles(key_indices);
                 key_legend = legend_entries(key_indices);
-
+                
                 % 添加图例 - 确保句柄和标签数量匹配
                 if ~isempty(key_legend) && length(key_handles) == length(key_legend)
                     legend(key_handles, key_legend, 'Location', 'best');

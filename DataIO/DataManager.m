@@ -1,3 +1,4 @@
+
 % 数据管理器类
 % 实现MPM方法中模拟数据的保存、加载和管理
 % 负责HDF5文件操作和数据导出功能
@@ -16,6 +17,7 @@ classdef DataManager
         DEFAULT_OUTPUT_DIR = './output';
         DEFAULT_SAVE_INTERVAL = 1000;
         HDF5_FILENAME = 'mpm_simulation.h5';
+        VTK_OUTPUT_DIR = 'vtk_output';
     end
 
     methods (Static)
@@ -112,6 +114,14 @@ classdef DataManager
             h5create(filename, [step_group '/particle_strain'], size(Particle.particle_strain'));
             h5write(filename, [step_group '/particle_strain'], Particle.particle_strain');
 
+            % 保存塑性应变数据
+            h5create(filename, [step_group '/particle_plastic_strain'], size(Particle.particle_plastic_strain'));
+            h5write(filename, [step_group '/particle_plastic_strain'], Particle.particle_plastic_strain');
+
+            % 保存弹性应变数据
+            h5create(filename, [step_group '/particle_elastic_strain'], size(Particle.particle_elastic_strain'));
+            h5write(filename, [step_group '/particle_elastic_strain'], Particle.particle_elastic_strain');
+
             h5create(filename, [step_group '/particle_F'], size(Particle.particle_F'));
             h5write(filename, [step_group '/particle_F'], Particle.particle_F');
 
@@ -155,6 +165,10 @@ classdef DataManager
                 data.particle_velocity = h5read(filename, [step_group '/particle_velocity'])';
                 data.particle_stress = h5read(filename, [step_group '/particle_stress'])';
                 data.particle_strain = h5read(filename, [step_group '/particle_strain'])';
+                % 加载塑性应变数据
+                data.particle_plastic_strain = h5read(filename, [step_group '/particle_plastic_strain'])';
+                % 加载弹性应变数据
+                data.particle_elastic_strain = h5read(filename, [step_group '/particle_elastic_strain'])';
                 data.particle_F = h5read(filename, [step_group '/particle_F'])';
                 data.particle_J = h5read(filename, [step_group '/particle_J'])';
 
@@ -352,5 +366,215 @@ classdef DataManager
             save(mat_file, 'simulation_data');
             fprintf('数据已导出到: %s\n', mat_file);
         end
+
+        %% # 导出数据为VTK格式
+        function export_to_vtk(output_dir, vtk_output_dir, step)
+            % export_to_vtk - 将HDF5数据导出为VTK格式
+            %
+            % 语法:
+            %   DataManager.export_to_vtk(output_dir, vtk_output_dir, step)
+            %
+            % 输入参数:
+            %   output_dir - HDF5文件所在目录
+            %   vtk_output_dir - VTK输出目录
+            %   step - 时间步数 (可选，如果为空则导出所有时间步)
+            %
+            % 说明:
+            %   将HDF5文件中的数据导出为VTK格式，便于在ParaView等软件中可视化
+
+            if nargin < 1
+                output_dir = DataManager.DEFAULT_OUTPUT_DIR;
+            end
+            if nargin < 2
+                vtk_output_dir = fullfile(output_dir, DataManager.VTK_OUTPUT_DIR);
+            end
+            if nargin < 3
+                step = []; % 导出所有时间步
+            end
+
+            h5_file = fullfile(output_dir, DataManager.HDF5_FILENAME);
+
+            if ~exist(h5_file, 'file')
+                warning('HDF5文件不存在: %s', h5_file);
+                return;
+            end
+
+            % 确保VTK输出目录存在
+            if ~exist(vtk_output_dir, 'dir')
+                mkdir(vtk_output_dir);
+                fprintf('创建VTK输出目录: %s\n', vtk_output_dir);
+            end
+
+            % 获取要导出的时间步
+            if isempty(step)
+                saved_steps = DataManager.get_saved_timesteps(output_dir);
+            else
+                saved_steps = step;
+            end
+
+            if isempty(saved_steps)
+                warning('没有找到可导出的时间步数据');
+                return;
+            end
+
+            fprintf('开始导出VTK数据...\n');
+            fprintf('输出目录: %s\n', vtk_output_dir);
+            fprintf('时间步数: %d\n', length(saved_steps));
+
+            % 导出每个时间步
+            for i = 1:length(saved_steps)
+                step_num = saved_steps(i);
+                try
+                    % 加载时间步数据
+                    step_data = DataManager.load_timestep_data(step_num, output_dir);
+                    if isempty(step_data)
+                        continue;
+                    end
+
+                    % 生成VTK文件名
+                    vtk_filename = sprintf('mpm_step_%06d.vtk', step_num);
+                    vtk_filepath = fullfile(vtk_output_dir, vtk_filename);
+
+                    % 准备VTK数据
+                    mpC = step_data.particles_coord;  % 质点坐标
+                    sig = step_data.particle_stress;  % 应力
+                    uvw = step_data.particle_velocity; % 速度
+                    
+                    % 计算密度和压力（简化计算）
+                    try
+                        % 尝试从HDF5文件读取材料参数
+                        material_info = h5info(h5_file, '/metadata');
+                        has_material = false;
+                        for j = 1:length(material_info.Datasets)
+                            if strcmp(material_info.Datasets(j).Name, 'material_rho')
+                                has_material = true;
+                                break;
+                            end
+                        end
+                        
+                        if has_material
+                            rho = h5read(h5_file, '/metadata/material_rho') * ones(size(mpC, 1), 1);
+                        else
+                            rho = 1000 * ones(size(mpC, 1), 1); % 默认密度
+                        end
+                    catch
+                        rho = 1000 * ones(size(mpC, 1), 1); % 默认密度
+                    end
+                    
+                    % 计算压力（平均应力）
+                    if size(sig, 2) >= 3
+                        p = -(sig(:,1) + sig(:,2) + sig(:,3)) / 3; % 负号表示压缩为正
+                    else
+                        p = -(sig(:,1) + sig(:,2)) / 2; % 2D情况
+                    end
+
+                    % 调用现有的VTK生成函数
+                    makeVtkMP(mpC, sig, p, rho, uvw, vtk_filepath);
+
+                    if rem(i, 10) == 0 || i == length(saved_steps)
+                        fprintf('  时间步 %d 已导出: %s\n', step_num, vtk_filename);
+                    end
+
+                catch ME
+                    warning('导出时间步 %d 失败: %s', step_num, ME.message);
+                end
+            end
+
+            fprintf('VTK数据导出完成！\n');
+            fprintf('共导出 %d 个时间步数据到: %s\n', length(saved_steps), vtk_output_dir);
+        end
+
+        %% # 导出网格为VTK格式
+        function export_grid_to_vtk(Grid, output_dir)
+            % export_grid_to_vtk - 导出网格为VTK格式
+            %
+            % 语法:
+            %   DataManager.export_grid_to_vtk(Grid, output_dir)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   output_dir - 输出目录
+            %
+            % 说明:
+            %   将背景网格导出为VTK格式
+
+            if nargin < 2
+                output_dir = DataManager.DEFAULT_OUTPUT_DIR;
+            end
+
+            vtk_output_dir = fullfile(output_dir, DataManager.VTK_OUTPUT_DIR);
+            if ~exist(vtk_output_dir, 'dir')
+                mkdir(vtk_output_dir);
+            end
+
+            % 生成网格VTK文件名
+            grid_filename = 'background_grid.vtk';
+            grid_filepath = fullfile(vtk_output_dir, grid_filename);
+
+            % 获取网格节点坐标
+            [X, Y] = meshgrid(Grid.grid_x, Grid.grid_y);
+            coord = [X(:), Y(:)];
+
+            % 调用现有的网格VTK生成函数
+            makeVtk(coord, grid_filepath);
+
+            fprintf('背景网格已导出: %s\n', grid_filepath);
+        end
+
+        %% # 批量导出VTK数据
+        function batch_export_vtk(output_dir, steps_per_file)
+            % batch_export_vtk - 批量导出VTK数据
+            %
+            % 语法:
+            %   DataManager.batch_export_vtk(output_dir, steps_per_file)
+            %
+            % 输入参数:
+            %   output_dir - HDF5文件所在目录
+            %   steps_per_file - 每个VTK文件包含的时间步数 (默认: 1)
+            %
+            % 说明:
+            %   批量导出VTK数据，可选择每个文件包含多个时间步
+
+            if nargin < 1
+                output_dir = DataManager.DEFAULT_OUTPUT_DIR;
+            end
+            if nargin < 2
+                steps_per_file = 1;
+            end
+
+            % 获取所有保存的时间步
+            saved_steps = DataManager.get_saved_timesteps(output_dir);
+            if isempty(saved_steps)
+                warning('没有找到可导出的时间步数据');
+                return;
+            end
+
+            % 按批次导出
+            num_batches = ceil(length(saved_steps) / steps_per_file);
+            fprintf('开始批量导出VTK数据...\n');
+            fprintf('总时间步数: %d, 每文件步数: %d, 总文件数: %d\n', ...
+                length(saved_steps), steps_per_file, num_batches);
+
+            for batch = 1:num_batches
+                start_idx = (batch - 1) * steps_per_file + 1;
+                end_idx = min(batch * steps_per_file, length(saved_steps));
+                batch_steps = saved_steps(start_idx:end_idx);
+
+                % 为每个批次创建子目录
+                batch_dir = fullfile(output_dir, DataManager.VTK_OUTPUT_DIR, ...
+                    sprintf('batch_%03d', batch));
+                if ~exist(batch_dir, 'dir')
+                    mkdir(batch_dir);
+                end
+
+                % 导出批次数据
+                DataManager.export_to_vtk(output_dir, batch_dir, batch_steps);
+
+                fprintf('批次 %d/%d 导出完成: %s\n', batch, num_batches, batch_dir);
+            end
+
+            fprintf('批量导出完成！\n');
+        end
     end
 end
+                               

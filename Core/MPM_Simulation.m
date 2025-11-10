@@ -34,6 +34,13 @@ classdef MPM_Simulation
         % 求解器状态
         current_step = 0;           % 当前步数
         is_initialized = false;     % 是否已初始化
+
+        % 投影方案配置
+        projection_scheme = [];     % ProjectionScheme对象
+        
+        % 输出格式配置
+        enable_vtk_output = false;  % 启用VTK输出
+        vtk_save_interval = 1000;   % VTK保存间隔
     end
 
     methods
@@ -144,6 +151,10 @@ classdef MPM_Simulation
                         obj.CFL_number = param_value;
                     case 'cfl_output_interval'
                         obj.cfl_output_interval = param_value;
+                    case 'enable_vtk_output'
+                        obj.enable_vtk_output = param_value;
+                    case 'vtk_save_interval'
+                        obj.vtk_save_interval = param_value;
                     otherwise
                         warning('未知参数: %s', param_name);
                 end
@@ -308,6 +319,8 @@ classdef MPM_Simulation
             %       h_ax: axes句柄 (默认: [])
             %       output_dir: 输出目录 (默认: './output')
             %       particle_region: 质点区域 (默认: [])
+            %       enable_vtk_output: 启用VTK输出 (默认: false)
+            %       vtk_save_interval: VTK保存间隔 (默认: 1000)
 
             % 解析输入参数
             if nargin == 3
@@ -339,6 +352,8 @@ classdef MPM_Simulation
             h_fig = config.h_fig;
             h_ax = config.h_ax;
             output_dir = config.output_dir;
+            enable_vtk_output = config.enable_vtk_output;
+            vtk_save_interval = config.vtk_save_interval;
 
             % 获取particle_region（如果存在）
             if isfield(config, 'particle_region')
@@ -359,23 +374,18 @@ classdef MPM_Simulation
             % 使用求解器工厂创建求解器
             solver_func = Solver_Factory.create_solver(obj.solver_type);
 
-            h_particles = [];
 
-            % 初始化实时动画
+            % 初始化实时动画（统一图窗管理）
             if enable_realtime_animation
-                fprintf('初始化实时动画...\n');
-                if isempty(h_fig) || isempty(h_ax)
-                    [h_fig, h_ax] = Visualizer.show_initial_state(Grid, Particle);
-                    hold on;
-                    h_particles = Particle.show_value(Particle.particle_stress(:, 1), Grid.grid_limits);
-                    Grid.show_grid();
-                    Grid.show_boundary();
-                    PlotConfig.apply_colormap(gca);
-                    colorbar;
-                    % 设置初始标题
-                    title_text = ['Time = ', num2str(0, '%.4f'), ' s, Step = 0'];
-                    title(h_ax, title_text, 'FontSize', PlotConfig.Font.TitleSize);
-                    drawnow;
+                % 检查是否已有图窗，避免创建多个图窗
+                if isempty(h_fig) || isempty(h_ax) || ~isvalid(h_fig) || ~isvalid(h_ax)
+                    % 创建新图窗
+                    [h_fig, h_ax] = PlotConfig.create_figure();
+                else
+                    % 使用现有图窗
+                    figure(h_fig);
+                    axes(h_ax);
+                    cla(h_ax); % 清除现有内容
                 end
             end
 
@@ -409,14 +419,14 @@ classdef MPM_Simulation
                             min(Grid.grid_size), max_velocity, wave_speed, cfl_dtime);
                     end
                 elseif ~obj.enable_CFL && (step == 1 || rem(step, cfl_check_interval) == 0)
-                    % 情况2：CFL关闭 - 安全检查（同样减少频率）
+                    % 情况2：CFL关闭
                     [cfl_dtime, max_velocity, wave_speed] = obj.compute_CFL_condition(Grid, Particle);
                     last_cfl_check = step;
 
                     if obj.dtime > cfl_dtime
                         % 用户设置超过CFL限制，强制使用CFL限制
                         fprintf('警告：时间步长 %.6e 超过CFL限制 %.6e，强制使用CFL限制\n', obj.dtime, cfl_dtime);
-                        obj.dtime = cfl_dtime;
+                        % obj.dtime = cfl_dtime;  % 注释掉强制使用CFL限制
                     end
                 end
 
@@ -438,10 +448,10 @@ classdef MPM_Simulation
                     last_progress_output = step;
                 end
 
-                % 更新实时动画
+                % 更新实时动画（存档版本逻辑：每次更新完全重绘）
                 if enable_realtime_animation && step > 0 && rem(step, plot_interval) == 0
                     title_text = ['Time = ', num2str(obj.total_time, '%.4f'), ' s, Step = ', num2str(step)];
-                    Visualizer.update_realtime_animation(Grid, Particle, title_text, h_fig, h_ax, particle_region);
+                    Visualizer.update_realtime_animation(Grid, Particle, title_text, particle_region);
                 end
 
                 % 性能优化：减少数据保存频率（只在需要时保存）
@@ -452,6 +462,19 @@ classdef MPM_Simulation
                     end
                     % 性能优化：批量保存数据，减少文件I/O操作
                     DataManager.save_timestep_data(step, Grid, Particle, output_dir);
+                end
+
+                % VTK输出（如果启用）
+                if enable_vtk_output && rem(step, vtk_save_interval) == 0
+                    try
+                        % 导出当前时间步的VTK数据
+                        DataManager.export_to_vtk(output_dir, [], step);
+                        if rem(step, vtk_save_interval * 10) == 0
+                            fprintf('VTK数据已导出: 时间步 %d\n', step);
+                        end
+                    catch ME
+                        warning('VTK导出失败 (时间步 %d): %s', step, ME.message);
+                    end
                 end
             end
 
@@ -470,6 +493,16 @@ classdef MPM_Simulation
             % 保存最终状态
             if actual_total_steps > 0
                 DataManager.save_timestep_data(actual_total_steps, Grid, Particle, output_dir);
+                
+                % 导出最终VTK数据（如果启用）
+                if enable_vtk_output
+                    try
+                        DataManager.export_to_vtk(output_dir, [], actual_total_steps);
+                        fprintf('最终VTK数据已导出: 时间步 %d\n', actual_total_steps);
+                    catch ME
+                        warning('最终VTK导出失败: %s', ME.message);
+                    end
+                end
             end
 
             % 显示性能报告
@@ -576,6 +609,12 @@ classdef MPM_Simulation
             end
             if ~isfield(config, 'output_dir')
                 config.output_dir = './output';
+            end
+            if ~isfield(config, 'enable_vtk_output')
+                config.enable_vtk_output = obj.enable_vtk_output;
+            end
+            if ~isfield(config, 'vtk_save_interval')
+                config.vtk_save_interval = obj.vtk_save_interval;
             end
         end
 

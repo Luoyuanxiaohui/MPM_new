@@ -16,7 +16,8 @@ classdef Constitutive_Model_Base < handle
 
     methods (Abstract)
         % 计算应力 - 所有本构模型必须实现此方法
-        stress = compute_stress(obj, strain, deformation_gradient, material_params);
+        % 输出: stress, plastic_strain_increment, elastic_strain_increment
+        [stress, plastic_strain_increment, elastic_strain_increment] = compute_stress(obj, strain, deformation_gradient, material_params);
 
         % 获取模型参数描述
         param_descriptions = get_parameter_descriptions(obj);

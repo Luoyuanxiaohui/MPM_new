@@ -18,9 +18,13 @@ classdef Particle_2D
         particle_mass = [];        % 质点的质量
         particle_volume = [];      % 质点的体积
         particle_density = [];     % 质点的密度
-        particle_stress = [];      % 质点的应力 [σ_xx, σ_yy, σ_xy]
-        particle_strain = [];      % 质点的应变 [ε_xx, ε_yy, ε_xy]
-        particle_strain_increment = []; % 质点的应变增量 [Δε_xx, Δε_yy, Δε_xy]
+        particle_stress = [];      % 质点的应力 [σ_xx, σ_yy, σ_z, σ_xy] (4分量)
+        particle_strain = [];      % 质点的应变 [ε_xx, ε_yy, ε_xy, ε_z] (4分量)
+        particle_strain_increment = []; % 质点的应变增量 [Δε_xx, Δε_yy, Δε_xy, Δε_z] (4分量)
+        particle_plastic_strain = [];  % 质点的塑性应变 [ε_p_xx, ε_p_yy, ε_p_xy, ε_p_z] (4分量)
+        particle_elastic_strain = [];  % 质点的弹性应变 [ε_e_xx, ε_e_yy, ε_e_xy, ε_e_z] (4分量)
+        particle_plastic_strain_increment = []; % 质点的塑性应变增量 [Δε_p_xx, Δε_p_yy, Δε_p_xy, Δε_p_z] (4分量)
+        particle_elastic_strain_increment = []; % 质点的弹性应变增量 [Δε_e_xx, Δε_e_yy, Δε_e_xy, Δε_e_z] (4分量)
         particle_velocity = [];    % 质点的速度
         particle_acceleration = [];% 质点的加速度
         particle_F = [];           % 变形梯度 [F11, F12, F21, F22]
@@ -87,9 +91,13 @@ classdef Particle_2D
             obj.particle_mass = zeros(obj.particles_num, 1);
             obj.particle_volume = zeros(obj.particles_num, 1);
             obj.particle_density = zeros(obj.particles_num, 1);
-            obj.particle_stress = zeros(obj.particles_num, 3);
-            obj.particle_strain = zeros(obj.particles_num, 3);
-            obj.particle_strain_increment = zeros(obj.particles_num, 3);
+            obj.particle_stress = zeros(obj.particles_num, 4);  % 4分量应力 [σ_xx, σ_yy, σ_z, σ_xy]
+            obj.particle_strain = zeros(obj.particles_num, 4);  % 4分量应变 [ε_xx, ε_yy, ε_xy, ε_z]
+            obj.particle_strain_increment = zeros(obj.particles_num, 4);  % 4分量应变增量 [Δε_xx, Δε_yy, Δε_xy, Δε_z]
+            obj.particle_plastic_strain = zeros(obj.particles_num, 4);  % 4分量塑性应变 [ε_p_xx, ε_p_yy, ε_p_xy, ε_p_z]
+            obj.particle_elastic_strain = zeros(obj.particles_num, 4);  % 4分量弹性应变 [ε_e_xx, ε_e_yy, ε_e_xy, ε_e_z]
+            obj.particle_plastic_strain_increment = zeros(obj.particles_num, 4);  % 4分量塑性应变增量 [Δε_p_xx, Δε_p_yy, Δε_p_xy, Δε_p_z]
+            obj.particle_elastic_strain_increment = zeros(obj.particles_num, 4);  % 4分量弹性应变增量 [Δε_e_xx, Δε_e_yy, Δε_e_xy, Δε_e_z]
             obj.particle_velocity = zeros(obj.particles_num, 2);
             obj.particle_acceleration = zeros(obj.particles_num, 2);
             obj.particle_F = zeros(obj.particles_num, 4);
@@ -156,6 +164,91 @@ classdef Particle_2D
             obj.particle_volume = ones(obj.particles_num, 1) * particle_volume_val;
         end
 
+        %% # 生成多边形区域内的质点
+        function obj = generate_particles_in_polygon(obj, polygon_points, grid_size, particles_per_cell)
+            % generate_particles_in_polygon - 在多边形区域内生成质点
+            %
+            % 语法:
+            %   obj = obj.generate_particles_in_polygon(polygon_points, grid_size, particles_per_cell)
+            %
+            % 输入参数:
+            %   polygon_points - 多边形顶点坐标 [N x 2]
+            %   grid_size - 网格尺寸 [dx, dy]
+            %   particles_per_cell - 每单元质点数 (1, 4, 9, 16, 25, 36)
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   在多边形区域内按照网格尺寸和每单元质点数生成质点
+
+            % 计算多边形的边界框
+            xmin = min(polygon_points(:,1));
+            xmax = max(polygon_points(:,1));
+            ymin = min(polygon_points(:,2));
+            ymax = max(polygon_points(:,2));
+
+            % 根据每单元质点数确定质点间距
+            switch particles_per_cell
+                case 1
+                    dx = grid_size(1);
+                    dy = grid_size(2);
+                    offset_x = dx/2;
+                    offset_y = dy/2;
+                case 4
+                    dx = grid_size(1)/2;
+                    dy = grid_size(2)/2;
+                    offset_x = dx/2;
+                    offset_y = dy/2;
+                case 9
+                    dx = grid_size(1)/3;
+                    dy = grid_size(2)/3;
+                    offset_x = dx/2;
+                    offset_y = dy/2;
+                case 16
+                    dx = grid_size(1)/4;
+                    dy = grid_size(2)/4;
+                    offset_x = dx/2;
+                    offset_y = dy/2;
+                case 25
+                    dx = grid_size(1)/5;
+                    dy = grid_size(2)/5;
+                    offset_x = dx/2;
+                    offset_y = dy/2;
+                case 36
+                    dx = grid_size(1)/6;
+                    dy = grid_size(2)/6;
+                    offset_x = dx/2;
+                    offset_y = dy/2;
+                otherwise
+                    error('不支持的每单元质点数: %d', particles_per_cell);
+            end
+
+            % 生成候选质点坐标
+            x_coords = xmin + offset_x:dx:xmax;
+            y_coords = ymin + offset_y:dy:ymax;
+            
+            [X, Y] = meshgrid(x_coords, y_coords);
+            candidate_coords = [X(:), Y(:)];
+
+            % 使用inpolygon函数筛选在多边形内的质点
+            in_polygon = inpolygon(candidate_coords(:,1), candidate_coords(:,2), ...
+                                  polygon_points(:,1), polygon_points(:,2));
+
+            % 保留在多边形内的质点
+            obj.particles_coord = candidate_coords(in_polygon, :);
+            obj.particles_num = size(obj.particles_coord, 1);
+
+            % 初始化所有属性
+            obj = obj.initialize_properties();
+
+            % 计算并设置质点体积
+            particle_volume_val = (grid_size(1)*grid_size(2)) / particles_per_cell;
+            obj.particle_volume = ones(obj.particles_num, 1) * particle_volume_val;
+
+            fprintf('   多边形质点生成完成: %d 个质点\n', obj.particles_num);
+        end
+
         %% # 设置材料参数方法
         function obj = set_material_parameters(obj, material_parameters)
             % set_material_parameters - 设置材料参数
@@ -219,7 +312,8 @@ classdef Particle_2D
             particle_size = PlotConfig.get_particle_size();
 
             h = scatter(obj.particles_coord(:,1), obj.particles_coord(:,2), ...
-                particle_size, particle_color, 'filled');
+                particle_size, particle_color, 'filled', ...
+                'DisplayName', 'Particles'); % 设置legend标签
             axis equal;
             % 使用Grid对象的固定坐标轴范围
             if nargin >= 2
@@ -269,7 +363,8 @@ classdef Particle_2D
             value_edge_alpha = PlotConfig.get_value_edge_alpha();
 
             h = scatter(obj.particles_coord(:,1), obj.particles_coord(:,2), ...
-                value_size, value, 'filled');
+                value_size, value, 'filled', ...
+                'HandleVisibility', 'off'); % 禁用云图的legend显示
             h.MarkerEdgeColor = value_edge_color;
             h.MarkerEdgeAlpha = value_edge_alpha;
 
@@ -315,7 +410,8 @@ classdef Particle_2D
             value_edge_alpha = PlotConfig.get_value_edge_alpha();
 
             h = scatter(obj.particles_coord(:,1), obj.particles_coord(:,2), ...
-                value_size, value, 'filled');
+                value_size, value, 'filled', ...
+                'HandleVisibility', 'off'); % 禁用云图的legend显示
             h.MarkerEdgeColor = value_edge_color;
             h.MarkerEdgeAlpha = value_edge_alpha;
 
@@ -357,7 +453,7 @@ classdef Particle_2D
         end
 
 
-        %% # 更新质点应力方法
+        %% # 更新质点应力方法（包含塑性应变和弹性应变跟踪）
         function obj = update_stress(obj)
             % update_stress - 更新所有质点的应力
             %
@@ -368,7 +464,7 @@ classdef Particle_2D
             %   obj - 更新后的Particle_2D对象
             %
             % 说明:
-            %   使用本构模型计算并更新所有质点的应力
+            %   使用本构模型计算并更新所有质点的应力，同时跟踪塑性应变和弹性应变
             for p = 1:obj.particles_num
                 if ~isempty(obj.material_parameters)
                     if isa(obj.material_parameters, 'Material_Parameters')
@@ -379,18 +475,26 @@ classdef Particle_2D
                         material = obj.material_parameters(p);
                     end
 
-                    % 使用本构模型计算应力
+                    % 使用本构模型计算应力、塑性应变增量、弹性应变增量
                     strain = obj.particle_strain(p, :);
                     deformation_gradient = obj.particle_F(p, :);
-                    stress = material.compute_stress(strain, deformation_gradient);
+                    [stress, plastic_strain_increment, elastic_strain_increment] = material.compute_stress(strain, deformation_gradient);
 
                     % 存储应力
                     obj.particle_stress(p, :) = stress;
+                    
+                    % 存储应变增量
+                    obj.particle_plastic_strain_increment(p, :) = plastic_strain_increment;
+                    obj.particle_elastic_strain_increment(p, :) = elastic_strain_increment;
+                    
+                    % 累积塑性应变和弹性应变
+                    obj.particle_plastic_strain(p, :) = obj.particle_plastic_strain(p, :) + plastic_strain_increment;
+                    obj.particle_elastic_strain(p, :) = obj.particle_elastic_strain(p, :) + elastic_strain_increment;
                 end
             end
         end
 
-        %% # 更新质点应力增量方法
+        %% # 更新质点应力增量方法（包含塑性应变和弹性应变跟踪）
         function obj = update_stress_increment(obj, strain_increment)
             % update_stress_increment - 使用应变增量更新所有质点的应力
             %
@@ -398,13 +502,13 @@ classdef Particle_2D
             %   obj = obj.update_stress_increment(strain_increment)
             %
             % 输入参数:
-            %   strain_increment - 应变增量数组 [N x 3]
+            %   strain_increment - 应变增量数组 [N x 4] (4分量: [Δε_xx, Δε_yy, Δε_xy, Δε_z])
             %
             % 输出参数:
             %   obj - 更新后的Particle_2D对象
             %
             % 说明:
-            %   使用应力增量更新所有质点的应力，符合参考代码的应力更新方式
+            %   使用应力增量更新所有质点的应力，同时跟踪塑性应变和弹性应变
             for p = 1:obj.particles_num
                 if ~isempty(obj.material_parameters)
                     if isa(obj.material_parameters, 'Material_Parameters')
@@ -426,6 +530,20 @@ classdef Particle_2D
                     % 更新应力: σ_p^{t+Δt} = σ_p^t + Δσ_p
                     obj.particle_stress(p, :) = current_stress + stress_increment;
 
+                    % 计算塑性应变增量和弹性应变增量（近似方法）
+                    % 注意：这里使用近似方法，因为compute_stress_increment不返回应变增量
+                    % 在实际应用中，可能需要修改compute_stress_increment接口
+                    plastic_strain_increment = zeros(1, 4);  % 占位符，4分量格式
+                    elastic_strain_increment = strain_increment(p, :) - plastic_strain_increment;
+                    
+                    % 存储应变增量
+                    obj.particle_plastic_strain_increment(p, :) = plastic_strain_increment;
+                    obj.particle_elastic_strain_increment(p, :) = elastic_strain_increment;
+                    
+                    % 累积塑性应变和弹性应变
+                    obj.particle_plastic_strain(p, :) = obj.particle_plastic_strain(p, :) + plastic_strain_increment;
+                    obj.particle_elastic_strain(p, :) = obj.particle_elastic_strain(p, :) + elastic_strain_increment;
+
                     % 更新体积和密度 - 根据体积应变变化
                     % 参考代码公式: ρ^{t+Δt} = ρ^t / (1 + Δε_xx + Δε_yy)
                     % 体积变化: V^{t+Δt} = V^t × (1 + Δε_xx + Δε_yy)
@@ -439,8 +557,67 @@ classdef Particle_2D
                     obj.particle_density(p) = obj.particle_mass(p) / obj.particle_volume(p);
                 end
             end
+        
         end
 
+        %% # 直接更新质点应力方法（避免重复计算）
+        function obj = update_stress_direct(obj, strain_increment)
+            % update_stress_direct - 直接更新所有质点的应力
+            %
+            % 语法:
+            %   obj = obj.update_stress_direct(strain_increment)
+            %
+            % 输入参数:
+            %   strain_increment - 应变增量数组 [N x 4] (4分量: [Δε_xx, Δε_yy, Δε_xy, Δε_z])
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   使用本构模型直接计算完整应力状态，避免重复计算
+            %   与参考MPM项目和FEM参考代码的架构一致
+            for p = 1:obj.particles_num
+                if ~isempty(obj.material_parameters)
+                    if isa(obj.material_parameters, 'Material_Parameters')
+                        % 单个材料对象
+                        material = obj.material_parameters;
+                    else
+                        % 材料对象数组
+                        material = obj.material_parameters(p);
+                    end
+
+                    % 计算当前应变（累积应变增量）- 使用4分量格式
+                    current_strain = obj.particle_strain(p, :) + strain_increment(p, :);
+                    deformation_gradient = obj.particle_F(p, :);
+
+                    % 使用本构模型计算完整应力状态
+                    constitutive_params = material.get_constitutive_parameters();
+                    [stress, plastic_strain_increment, elastic_strain_increment] = material.constitutive_model.compute_stress(...
+                        current_strain, deformation_gradient, constitutive_params);
+
+                    % 直接存储完整应力（避免重复计算）
+                    obj.particle_stress(p, :) = stress;
+                    
+                    % 存储应变增量
+                    obj.particle_plastic_strain_increment(p, :) = plastic_strain_increment;
+                    obj.particle_elastic_strain_increment(p, :) = elastic_strain_increment;
+                    
+                    % 累积塑性应变和弹性应变
+                    obj.particle_plastic_strain(p, :) = obj.particle_plastic_strain(p, :) + plastic_strain_increment;
+                    obj.particle_elastic_strain(p, :) = obj.particle_elastic_strain(p, :) + elastic_strain_increment;
+
+                    % 更新体积和密度 - 根据体积应变变化
+                    volume_strain_increment = strain_increment(p, 1) + strain_increment(p, 2);
+                    volume_change_factor = 1 + volume_strain_increment;
+
+                    % 更新体积
+                    obj.particle_volume(p) = obj.particle_volume(p) * volume_change_factor;
+
+                    % 更新密度 (质量守恒: ρ = m/V)
+                    obj.particle_density(p) = obj.particle_mass(p) / obj.particle_volume(p);
+                end
+            end
+        end
 
 
     end

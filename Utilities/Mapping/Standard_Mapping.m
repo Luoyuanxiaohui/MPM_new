@@ -45,7 +45,8 @@ classdef Standard_Mapping
             % 预计算应力张量 - 直接使用应力向量，避免构建完整张量
             stress_xx = Particle.particle_stress(:, 1);
             stress_yy = Particle.particle_stress(:, 2);
-            stress_xy = Particle.particle_stress(:, 3);
+            stress_z = Particle.particle_stress(:, 3);  % 注意：σ_z现在是第3分量
+            stress_xy = Particle.particle_stress(:, 4);  % σ_xy现在是第4分量
 
             % zhou(2025)论文第二步
             % 预计算所有质点的有效索引和权重 - 向量化优化
@@ -289,11 +290,12 @@ classdef Standard_Mapping
 
             % 计算应变增量并存储在质点对象中 - 向量化优化
             % 根据Zhou2025公式(110): Δε_ij(x) = 1/2(Δu_i,j(x) + Δu_j,i(x))
-            Particle.particle_strain_increment = zeros(particles_num, 3);
+            Particle.particle_strain_increment = zeros(particles_num, 4);
             for p = 1:particles_num
                 displacement_gradient = displacement_gradients(:,:,p);
                 strain_increment_tensor = 0.5 * (displacement_gradient + displacement_gradient');  % 对称化位移梯度
-                Particle.particle_strain_increment(p, :) = [strain_increment_tensor(1,1), strain_increment_tensor(2,2), strain_increment_tensor(1,2)];
+                % 4分量应变增量: [Δε_xx, Δε_yy, Δε_xy, Δε_z]，其中Δε_z = 0 (平面应变假设)
+                Particle.particle_strain_increment(p, :) = [strain_increment_tensor(1,1), strain_increment_tensor(2,2), strain_increment_tensor(1,2), 0];
 
                 % 调试：检查边界质点的位移梯度
                 x = Particle.particles_coord(p, 1);

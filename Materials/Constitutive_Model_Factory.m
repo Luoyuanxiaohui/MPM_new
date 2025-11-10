@@ -13,7 +13,7 @@ classdef Constitutive_Model_Factory
         % 支持的模型类型映射
         MODEL_TYPES = struct(...
             'elastic', 1, ...
-            'elastoplastic', 2 ...
+            'mohrcoulomb', 2 ...
             );
     end
 
@@ -39,8 +39,8 @@ classdef Constitutive_Model_Factory
                 switch lower(model_type)
                     case {'elastic', '1'}
                         model = Elastic_Model();
-                    case {'elastoplastic', '2'}
-                        model = Elastoplastic_Model();
+                    case {'mohrcoulomb', '2'}
+                        model = MohrCoulomb_Model();
                     otherwise
                         error('不支持的本构模型类型: %s', model_type);
                 end
@@ -50,7 +50,7 @@ classdef Constitutive_Model_Factory
                     case 1
                         model = Elastic_Model();
                     case 2
-                        model = Elastoplastic_Model();
+                        model = MohrCoulomb_Model();
                     otherwise
                         error('不支持的本构模型类型: %d', model_type);
                 end
@@ -70,7 +70,7 @@ classdef Constitutive_Model_Factory
             %   model_list - 支持的模型列表结构体
             model_list = struct(...
                 'elastic', struct('name', '弹性模型', 'type', 1, 'params', {'E', 'nu'}), ...
-                'elastoplastic', struct('name', '弹塑性模型', 'type', 2, 'params', {'E', 'nu', 'phi', 'dia', 'coh'}) ...
+                'mohrcoulomb', struct('name', 'Mohr-Coulomb模型', 'type', 2, 'params', {'E', 'nu', 'phi', 'dia', 'coh'}) ...
                 );
         end
 

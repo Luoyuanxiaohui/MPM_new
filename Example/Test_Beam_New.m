@@ -36,7 +36,7 @@ Particle = Particle_2D();
 Particle = Particle.generate_particles_in_region(particle_region, grid_size, particles_per_cell);
 fprintf('   质点创建完成: %d 个质点\n', Particle.particles_num);
 
-%% 3. 设置材料参数
+%% 3-1. 设置材料参数
 fprintf('3. 设置材料参数...\n');
 E = 1e7;                  % 杨氏模量
 nu = 0.3;                 % 泊松比
@@ -51,6 +51,15 @@ fprintf('   材料参数设置完成\n');
 
 % 显示材料信息
 material.display_info();
+%% 3-2. 配置投影方案
+fprintf('4. 配置投影方案...\n');
+projection_config.enabled = true;      % 启用投影方案
+projection_config.gamma_ratio = 2.0;   % 投影网格间距比
+
+% 创建投影方案对象
+projection_scheme = ProjectionScheme(projection_config);
+fprintf('   投影方案已配置: enabled=%s, gamma_ratio=%.1f\n', ...
+    mat2str(projection_scheme.enabled), projection_scheme.gamma_ratio);
 
 %% 4. 创建模拟控制器
 fprintf('4. 创建模拟控制器...\n');
@@ -107,12 +116,24 @@ h_initial = plot(x_rect, y_rect, 'k--', 'LineWidth', PlotConfig.get_boundary_lin
 % 显示当前质点状态
 h_particles = Particle.show_value(Particle.particle_stress(:, 1), Grid.grid_limits);
 Grid.show_grid();
-Grid.show_boundary();
+% 显示边界条件并获取图例句柄
+h_boundary = Grid.show_boundary();
 PlotConfig.apply_colormap(gca);
 colorbar;
 
-% 添加图例
-legend([h_initial, h_particles], {'Initial Region', 'Current State'}, ...
+% 添加图例（包含边界条件）
+legend_handles = [h_initial, h_particles];
+legend_labels = {'Initial Region', 'Current State'};
+
+% 添加边界条件图例
+if ~isempty(h_boundary)
+    legend_handles = [legend_handles, h_boundary];
+    for i = 1:length(h_boundary)
+        legend_labels{end+1} = h_boundary(i).DisplayName;
+    end
+end
+
+legend(legend_handles, legend_labels, ...
     'Location', 'best', 'FontSize', PlotConfig.Font.TextSize);
 drawnow;
 

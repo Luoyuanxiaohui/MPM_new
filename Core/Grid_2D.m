@@ -134,7 +134,7 @@ classdef Grid_2D
             %   h - 图形句柄
             %
             % 说明:
-            %   使用统一配置显示网格线
+            %   使用统一配置显示网格线，禁用所有legend显示
 
             hold on;
             xmin = obj.grid_limits(1);
@@ -145,35 +145,53 @@ classdef Grid_2D
             grid_line_width = PlotConfig.get_grid_line_width();
             grid_alpha = PlotConfig.get_grid_alpha();
 
+            % 绘制所有垂直线 - 禁用legend显示
+            x_lines = zeros(2, obj.gridnum_x + 1);
+            y_lines = zeros(2, obj.gridnum_x + 1);
             for i = 0:obj.gridnum_x
                 x = xmin + i * obj.grid_size(1);
-                h=plot([x, x], [ymin, ymin+obj.gridnum_y*obj.grid_size(2)], '-', ...
-                    'Color', grid_color, 'LineWidth', grid_line_width);
-                alpha(grid_alpha);
+                x_lines(:, i+1) = [x; x];
+                y_lines(:, i+1) = [ymin; ymin+obj.gridnum_y*obj.grid_size(2)];
             end
+            h1 = plot(x_lines, y_lines, '-', ...
+                'Color', grid_color, 'LineWidth', grid_line_width, ...
+                'HandleVisibility', 'off'); % 禁用legend显示
+
+            % 绘制所有水平线 - 禁用legend显示
+            x_lines_h = zeros(2, obj.gridnum_y + 1);
+            y_lines_h = zeros(2, obj.gridnum_y + 1);
             for j = 0:obj.gridnum_y
                 y = ymin + j * obj.grid_size(2);
-                h=plot([xmin, xmin+obj.gridnum_x*obj.grid_size(1)], [y, y], '-', ...
-                    'Color', grid_color, 'LineWidth', grid_line_width);
-                alpha(grid_alpha);
+                x_lines_h(:, j+1) = [xmin; xmin+obj.gridnum_x*obj.grid_size(1)];
+                y_lines_h(:, j+1) = [y; y];
             end
+            h2 = plot(x_lines_h, y_lines_h, '-', ...
+                'Color', grid_color, 'LineWidth', grid_line_width, ...
+                'HandleVisibility', 'off'); % 禁用legend显示
 
             axis equal;
             xlim(obj.grid_limits(1:2));
             ylim(obj.grid_limits(3:4));
-            h.LineWidth = grid_line_width * 2.5; % 稍微加粗显示
+            set(h1, 'LineWidth', grid_line_width * 2.5); % 稍微加粗显示
+            set(h2, 'LineWidth', grid_line_width * 2.5); % 稍微加粗显示
             box on;  % 添加边框
 
             % 使用统一配置的标签
             PlotConfig.add_labels('X', 'Y');
+            
+            % 返回第一个句柄
+            h = h1;
         end
 
         %% # 显示边界条件方法
-        function show_boundary(obj)
+        function h = show_boundary(obj)
             % show_boundary - 显示边界条件
             %
             % 语法:
-            %   obj.show_boundary()
+            %   h = obj.show_boundary()
+            %
+            % 输出参数:
+            %   h - 边界标记句柄数组
             %
             % 说明:
             %   使用统一配置显示边界条件标记
@@ -194,6 +212,14 @@ classdef Grid_2D
                 all_boundary_nodes = unique([obj.Fixed_Vx(:,1); obj.Fixed_Vy(:,1)]);
             end
 
+            % 使用单个图形对象绘制所有边界标记
+            xy_fixed_x = [];
+            xy_fixed_y = [];
+            x_fixed_x = [];
+            x_fixed_y = [];
+            y_fixed_x = [];
+            y_fixed_y = [];
+
             for i = 1:length(all_boundary_nodes)
                 node_idx = all_boundary_nodes(i);
                 x = obj.grid_nodes(node_idx, 1);
@@ -205,67 +231,44 @@ classdef Grid_2D
 
                 if is_fixed_x && is_fixed_y
                     % 两个方向都固定 - 使用黑色方块
-                    plot(x, y, 'ks', 'MarkerSize', boundary_marker_size, ...
-                        'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width);
+                    xy_fixed_x(end+1) = x;
+                    xy_fixed_y(end+1) = y;
                 elseif is_fixed_x
                     % 只固定x方向 - 使用蓝色右箭头
-                    plot(x, y, 'b>', 'MarkerSize', boundary_marker_size, ...
-                        'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width);
+                    x_fixed_x(end+1) = x;
+                    x_fixed_y(end+1) = y;
                 elseif is_fixed_y
                     % 只固定y方向 - 使用绿色上箭头
-                    plot(x, y, 'g^', 'MarkerSize', boundary_marker_size, ...
-                        'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width);
+                    y_fixed_x(end+1) = x;
+                    y_fixed_y(end+1) = y;
                 end
             end
 
-            % 添加图例
-            legend_items = [];
-            legend_labels = {};
+            % 初始化句柄数组
+            h = gobjects(0);
 
-            if ~isempty(all_boundary_nodes)
-                % 检查是否有固定XY的节点
-                if ~isempty(obj.Fixed_Vx) && ~isempty(obj.Fixed_Vy)
-                    xy_fixed = ismember(all_boundary_nodes, obj.Fixed_Vx(:,1)) & ismember(all_boundary_nodes, obj.Fixed_Vy(:,1));
-                    if any(xy_fixed)
-                        h1 = plot(NaN, NaN, 'ks', 'MarkerSize', boundary_marker_size, ...
-                            'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width);
-                        legend_items = [legend_items, h1];
-                        legend_labels{end+1} = 'Fixed XY';
-                    end
-                end
+            % 绘制所有固定XY的节点
+            if ~isempty(xy_fixed_x)
+                h_xy = plot(xy_fixed_x, xy_fixed_y, 'ks', 'MarkerSize', boundary_marker_size, ...
+                    'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width, ...
+                    'DisplayName', 'Fixed XY');
+                h = [h, h_xy];
+            end
 
-                % 检查是否有只固定X的节点
-                if ~isempty(obj.Fixed_Vx)
-                    x_only_fixed = ismember(all_boundary_nodes, obj.Fixed_Vx(:,1));
-                    if ~isempty(obj.Fixed_Vy)
-                        x_only_fixed = x_only_fixed & ~ismember(all_boundary_nodes, obj.Fixed_Vy(:,1));
-                    end
-                    if any(x_only_fixed)
-                        h2 = plot(NaN, NaN, 'b>', 'MarkerSize', boundary_marker_size, ...
-                            'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width);
-                        legend_items = [legend_items, h2];
-                        legend_labels{end+1} = 'Fixed X';
-                    end
-                end
+            % 绘制所有只固定X的节点
+            if ~isempty(x_fixed_x)
+                h_x = plot(x_fixed_x, x_fixed_y, 'b>', 'MarkerSize', boundary_marker_size, ...
+                    'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width, ...
+                    'DisplayName', 'Fixed X');
+                h = [h, h_x];
+            end
 
-                % 检查是否有只固定Y的节点
-                if ~isempty(obj.Fixed_Vy)
-                    y_only_fixed = ismember(all_boundary_nodes, obj.Fixed_Vy(:,1));
-                    if ~isempty(obj.Fixed_Vx)
-                        y_only_fixed = y_only_fixed & ~ismember(all_boundary_nodes, obj.Fixed_Vx(:,1));
-                    end
-                    if any(y_only_fixed)
-                        h3 = plot(NaN, NaN, 'g^', 'MarkerSize', boundary_marker_size, ...
-                            'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width);
-                        legend_items = [legend_items, h3];
-                        legend_labels{end+1} = 'Fixed Y';
-                    end
-                end
-
-                if ~isempty(legend_items)
-                    legend(legend_items, legend_labels, 'Location', 'best', ...
-                        'FontSize', PlotConfig.Font.LegendSize, 'Box', 'on');
-                end
+            % 绘制所有只固定Y的节点
+            if ~isempty(y_fixed_x)
+                h_y = plot(y_fixed_x, y_fixed_y, 'g^', 'MarkerSize', boundary_marker_size, ...
+                    'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width, ...
+                    'DisplayName', 'Fixed Y');
+                h = [h, h_y];
             end
         end
 
