@@ -42,7 +42,7 @@ end
 %% 1. 形函数计算（每步更新）
 tic_shape = tic;
 
-% 使用新的形状函数工厂
+% 使用形状函数工厂
 shape_func = ShapeFunction_Factory.create(solver.shape_function_type);
 
 % 计算所有质点的基坐标 
@@ -75,19 +75,31 @@ mapping_strategy = Mapping_Factory.create_mapping(mapping_type);
 % 记录P2G映射时间到性能统计
 solver.performance_stats.P2G = solver.performance_stats.P2G + p2g_time;
 
-%% 5. 求解动量方程（包含阻尼）
-[Grid, Particle] = MPM_Solve_Momentum(Grid, Particle, solver.dtime);
-
-% 在动量求解后重新应用边界条件
+% 在动量求解前应用位移增量边界条件（P2G阶段）
 tic_boundary = tic;
 
 % 只有当边界类型不是'none'时才应用边界条件
 if ~strcmp(solver.boundary_type, 'none')
-    Grid = Boundary_Conditions.apply_fixed_velocity_boundary(Grid);
+    % 应用位移增量边界条件（在P2G阶段设置位移增量）
+    Grid = Boundary_Conditions.apply_displacement_boundary(Grid);
 end
 
 boundary_time = toc(tic_boundary);
 solver.performance_stats.Boundary = solver.performance_stats.Boundary + boundary_time;
+
+%% 5. 求解动量方程（包含阻尼）
+[Grid, Particle] = MPM_Solve_Momentum(Grid, Particle, solver.dtime);
+
+% 在动量求解后应用速度边界条件（G2P阶段前）
+tic_velocity_boundary = tic;
+
+% 应用速度边界条件（在动量求解后设置速度）
+if ~strcmp(solver.boundary_type, 'none')
+    Grid = Boundary_Conditions.apply_velocity_boundary(Grid);
+end
+
+velocity_boundary_time = toc(tic_velocity_boundary);
+solver.performance_stats.Boundary = solver.performance_stats.Boundary + velocity_boundary_time;
 
 %% 6. G2P映射（使用中间速度）
 [Particle, g2p_time] = mapping_strategy.grid_to_particle(Grid, Particle, ...
@@ -106,14 +118,19 @@ strain_increment = Particle.particle_strain_increment;
 if ~isempty(solver.projection_scheme) && solver.projection_scheme.enabled
     % 检查投影网格是否已初始化
     if isempty(solver.projection_scheme.projection_grid)
-        warning('投影网格未初始化，跳过投影方案');
-        % 使用原始应变增量
-        modified_strain_increment = strain_increment;
-    else
-        % 应用投影方案 (HE(2025)公式28-29)，传递形函数类型
-        modified_strain_increment = solver.projection_scheme.apply_projection(...
-            strain_increment, Particle, Grid, solver.shape_function_type);
+        % 初始化投影网格
+        solver.projection_scheme = solver.projection_scheme.initialize_projection_grid(...
+            Grid, Particle, solver.shape_function_type);
     end
+    
+    % 每个时间步重新计算投影网格形函数（因为质点位置变化）
+    solver.projection_scheme.projection_grid = ...
+        solver.projection_scheme.projection_grid.compute_shape_functions(...
+        Particle, solver.shape_function_type);
+    
+    % 应用投影方案 (HE(2025)公式28-29)，传递形函数类型
+    modified_strain_increment = solver.projection_scheme.apply_projection(...
+        strain_increment, Particle, Grid, solver.shape_function_type);
 else
     % 未启用投影方案，使用原始应变增量
     modified_strain_increment = strain_increment;

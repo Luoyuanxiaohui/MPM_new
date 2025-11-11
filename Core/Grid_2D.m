@@ -35,6 +35,8 @@ classdef Grid_2D
         % 边界条件
         Fixed_Vx = [];         % x方向固定边界 [节点索引, 固定值]
         Fixed_Vy = [];         % y方向固定边界 [节点索引, 固定值]
+        Velocity_Vx = [];      % x方向速度边界 [节点索引, 速度值]
+        Velocity_Vy = [];      % y方向速度边界 [节点索引, 速度值]
         boundary_node_indices = []; % 边界节点索引
 
         % 人工阻尼参数
@@ -124,26 +126,46 @@ classdef Grid_2D
 
 
         %% # 显示网格方法
-        function h = show_grid(obj)
+        function h = show_grid(obj, grid_type, color, line_width)
             % show_grid - 显示网格
             %
             % 语法:
             %   h = obj.show_grid()
+            %   h = obj.show_grid(grid_type)
+            %   h = obj.show_grid(grid_type, color, line_width)
+            %
+            % 输入参数:
+            %   grid_type - 网格类型 ('background' 或 'projection') (可选)
+            %   color - 网格颜色 (可选)
+            %   line_width - 线宽 (可选)
             %
             % 输出参数:
             %   h - 图形句柄
             %
             % 说明:
-            %   使用统一配置显示网格线，禁用所有legend显示
+            %   使用统一配置显示网格线，支持背景网格和投影网格
+
+            if nargin < 2
+                grid_type = 'background';
+            end
+            if nargin < 3
+                if strcmp(grid_type, 'projection')
+                    color = [0.8, 0.2, 0.2];  % 投影网格使用深红色
+                else
+                    color = PlotConfig.get_grid_color();  % 背景网格使用默认颜色
+                end
+            end
+            if nargin < 4
+                if strcmp(grid_type, 'projection')
+                    line_width = 1.5;  % 投影网格稍粗
+                else
+                    line_width = PlotConfig.get_grid_line_width();  % 背景网格使用默认线宽
+                end
+            end
 
             hold on;
             xmin = obj.grid_limits(1);
             ymin = obj.grid_limits(3);
-
-            % 使用统一配置的网格参数
-            grid_color = PlotConfig.get_grid_color();
-            grid_line_width = PlotConfig.get_grid_line_width();
-            grid_alpha = PlotConfig.get_grid_alpha();
 
             % 绘制所有垂直线 - 禁用legend显示
             x_lines = zeros(2, obj.gridnum_x + 1);
@@ -154,7 +176,7 @@ classdef Grid_2D
                 y_lines(:, i+1) = [ymin; ymin+obj.gridnum_y*obj.grid_size(2)];
             end
             h1 = plot(x_lines, y_lines, '-', ...
-                'Color', grid_color, 'LineWidth', grid_line_width, ...
+                'Color', color, 'LineWidth', line_width, ...
                 'HandleVisibility', 'off'); % 禁用legend显示
 
             % 绘制所有水平线 - 禁用legend显示
@@ -166,14 +188,14 @@ classdef Grid_2D
                 y_lines_h(:, j+1) = [y; y];
             end
             h2 = plot(x_lines_h, y_lines_h, '-', ...
-                'Color', grid_color, 'LineWidth', grid_line_width, ...
+                'Color', color, 'LineWidth', line_width, ...
                 'HandleVisibility', 'off'); % 禁用legend显示
 
             axis equal;
             xlim(obj.grid_limits(1:2));
             ylim(obj.grid_limits(3:4));
-            set(h1, 'LineWidth', grid_line_width * 2.5); % 稍微加粗显示
-            set(h2, 'LineWidth', grid_line_width * 2.5); % 稍微加粗显示
+            set(h1, 'LineWidth', line_width * 2.5); % 稍微加粗显示
+            set(h2, 'LineWidth', line_width * 2.5); % 稍微加粗显示
             box on;  % 添加边框
 
             % 使用统一配置的标签
@@ -194,31 +216,39 @@ classdef Grid_2D
             %   h - 边界标记句柄数组
             %
             % 说明:
-            %   使用统一配置显示边界条件标记
+            %   使用统一配置显示边界条件标记，包括固定边界和速度边界
             hold on;
 
             % 使用统一配置的边界标记参数
             boundary_marker_size = PlotConfig.get_boundary_marker_size();
             boundary_marker_line_width = PlotConfig.get_boundary_marker_line_width();
 
-            % 获取所有边界节点 - 修复空数组问题
-            if isempty(obj.Fixed_Vx) && isempty(obj.Fixed_Vy)
-                all_boundary_nodes = [];
-            elseif isempty(obj.Fixed_Vx)
-                all_boundary_nodes = obj.Fixed_Vy(:,1);
-            elseif isempty(obj.Fixed_Vy)
-                all_boundary_nodes = obj.Fixed_Vx(:,1);
-            else
-                all_boundary_nodes = unique([obj.Fixed_Vx(:,1); obj.Fixed_Vy(:,1)]);
+            % 获取所有边界节点 - 包括固定边界和速度边界
+            fixed_nodes = [];
+            if ~isempty(obj.Fixed_Vx)
+                fixed_nodes = [fixed_nodes; obj.Fixed_Vx(:,1)];
             end
+            if ~isempty(obj.Fixed_Vy)
+                fixed_nodes = [fixed_nodes; obj.Fixed_Vy(:,1)];
+            end
+            
+            velocity_nodes = [];
+            if ~isempty(obj.Velocity_Vx)
+                velocity_nodes = [velocity_nodes; obj.Velocity_Vx(:,1)];
+            end
+            if ~isempty(obj.Velocity_Vy)
+                velocity_nodes = [velocity_nodes; obj.Velocity_Vy(:,1)];
+            end
+            
+            all_boundary_nodes = unique([fixed_nodes; velocity_nodes]);
 
             % 使用单个图形对象绘制所有边界标记
-            xy_fixed_x = [];
-            xy_fixed_y = [];
-            x_fixed_x = [];
-            x_fixed_y = [];
-            y_fixed_x = [];
-            y_fixed_y = [];
+            xy_fixed_x = []; xy_fixed_y = [];
+            x_fixed_x = []; x_fixed_y = [];
+            y_fixed_x = []; y_fixed_y = [];
+            xy_velocity_x = []; xy_velocity_y = [];
+            x_velocity_x = []; x_velocity_y = [];
+            y_velocity_x = []; y_velocity_y = [];
 
             for i = 1:length(all_boundary_nodes)
                 node_idx = all_boundary_nodes(i);
@@ -228,8 +258,25 @@ classdef Grid_2D
                 % 检查该节点在哪些方向被固定
                 is_fixed_x = ~isempty(obj.Fixed_Vx) && ismember(node_idx, obj.Fixed_Vx(:,1));
                 is_fixed_y = ~isempty(obj.Fixed_Vy) && ismember(node_idx, obj.Fixed_Vy(:,1));
+                
+                % 检查该节点在哪些方向有速度边界
+                is_velocity_x = ~isempty(obj.Velocity_Vx) && ismember(node_idx, obj.Velocity_Vx(:,1));
+                is_velocity_y = ~isempty(obj.Velocity_Vy) && ismember(node_idx, obj.Velocity_Vy(:,1));
 
-                if is_fixed_x && is_fixed_y
+                % 优先显示速度边界（如果存在）
+                if is_velocity_x && is_velocity_y
+                    % 两个方向都有速度边界 - 使用红色菱形
+                    xy_velocity_x(end+1) = x;
+                    xy_velocity_y(end+1) = y;
+                elseif is_velocity_x
+                    % 只有x方向速度边界 - 使用红色右箭头
+                    x_velocity_x(end+1) = x;
+                    x_velocity_y(end+1) = y;
+                elseif is_velocity_y
+                    % 只有y方向速度边界 - 使用红色上箭头
+                    y_velocity_x(end+1) = x;
+                    y_velocity_y(end+1) = y;
+                elseif is_fixed_x && is_fixed_y
                     % 两个方向都固定 - 使用黑色方块
                     xy_fixed_x(end+1) = x;
                     xy_fixed_y(end+1) = y;
@@ -246,6 +293,30 @@ classdef Grid_2D
 
             % 初始化句柄数组
             h = gobjects(0);
+
+            % 绘制所有速度XY的节点
+            if ~isempty(xy_velocity_x)
+                h_xy_vel = plot(xy_velocity_x, xy_velocity_y, 'rd', 'MarkerSize', boundary_marker_size, ...
+                    'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width, ...
+                    'DisplayName', 'Velocity XY');
+                h = [h, h_xy_vel];
+            end
+
+            % 绘制所有只速度X的节点
+            if ~isempty(x_velocity_x)
+                h_x_vel = plot(x_velocity_x, x_velocity_y, 'r>', 'MarkerSize', boundary_marker_size, ...
+                    'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width, ...
+                    'DisplayName', 'Velocity X');
+                h = [h, h_x_vel];
+            end
+
+            % 绘制所有只速度Y的节点
+            if ~isempty(y_velocity_x)
+                h_y_vel = plot(y_velocity_x, y_velocity_y, 'r^', 'MarkerSize', boundary_marker_size, ...
+                    'MarkerFaceColor', 'none', 'LineWidth', boundary_marker_line_width, ...
+                    'DisplayName', 'Velocity Y');
+                h = [h, h_y_vel];
+            end
 
             % 绘制所有固定XY的节点
             if ~isempty(xy_fixed_x)
