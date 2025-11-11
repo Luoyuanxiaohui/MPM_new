@@ -162,9 +162,8 @@ classdef Visualizer
             h_boundary = Grid.show_boundary();
             hold on;
 
-            % 使用与实时动画相同的云图绘制方法
-            full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
-                PlotConfig.get_field_title(field_name), step, data.time);
+            % 使用统一标题构建方法
+            full_title = Visualizer.build_timestep_title(field_name, step, data.time);
             
             % 创建临时Particle对象用于显示云图
             temp_particle = Particle_2D();
@@ -281,9 +280,8 @@ classdef Visualizer
             h_boundary = Grid.show_boundary();
             hold on;
 
-            % 使用与实时动画相同的云图绘制方法
-            full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
-                PlotConfig.get_field_title(field_name), step, data.time);
+            % 使用统一标题构建方法
+            full_title = Visualizer.build_timestep_title(field_name, step, data.time);
             
             % 创建临时Particle对象用于显示云图
             temp_particle = Particle_2D();
@@ -445,9 +443,8 @@ classdef Visualizer
                 h_boundary = Grid.show_boundary();
                 hold(h_ax, 'on');
 
-                % 使用与实时动画相同的云图绘制方法
-                full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
-                    PlotConfig.get_field_title(field_name), saved_steps(i), data.time);
+                % 使用统一标题构建方法
+                full_title = Visualizer.build_timestep_title(field_name, saved_steps(i), data.time);
                 
                 % 创建临时Particle对象用于显示云图
                 temp_particle = Particle_2D();
@@ -547,18 +544,20 @@ classdef Visualizer
 
 
         %% # 更新实时动画（改进版本）
-        function update_realtime_animation(Grid, Particle, title_text, particle_region)
+        function update_realtime_animation(Grid, Particle, title_text, particle_region, time_value)
             % update_realtime_animation - 更新实时动画显示（改进版本）
             %
             % 语法:
             %   Visualizer.update_realtime_animation(Grid, Particle, title_text)
             %   Visualizer.update_realtime_animation(Grid, Particle, title_text, particle_region)
+            %   Visualizer.update_realtime_animation(Grid, Particle, title_text, particle_region, time_value)
             %
             % 输入参数:
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
             %   title_text - 标题文本
             %   particle_region - 初始质点区域 [xmin, xmax, ymin, ymax] (可选)
+            %   time_value - 时间值 (可选)
             %
             % 说明:
             %   改进版本：每次更新完全重绘，同时显示初始构型虚线框和当前质点填充云图
@@ -673,8 +672,14 @@ classdef Visualizer
                 legend(legend_handles, legend_entries, 'Location', 'best', 'AutoUpdate', 'off');
             end
             
-            % 更新标题
-            title(title_text, 'FontSize', PlotConfig.Font.TitleSize);
+            % 更新标题和时间显示
+            if nargin >= 5 && ~isempty(time_value)
+                % 添加时间显示
+                PlotConfig.add_time_text(gca, time_value, [0.02, 0.98]);
+                title(title_text, 'FontSize', PlotConfig.Font.TitleSize);
+            else
+                title(title_text, 'FontSize', PlotConfig.Font.TitleSize);
+            end
             
             % 强制刷新显示
             drawnow;
@@ -941,6 +946,36 @@ classdef Visualizer
                         legend_entries{i} = sprintf('Time Step %d', i);
                     end
                 end
+                
+                % 使用统一配置设置专业绘图样式
+                xlabel('Beam Length (m)', 'FontSize', PlotConfig.Font.LabelSize, 'FontName', PlotConfig.Font.Name);
+                ylabel('Neutral Axis Vertical Displacement (m)', 'FontSize', PlotConfig.Font.LabelSize, 'FontName', PlotConfig.Font.Name);
+                title('Neutral Axis Vertical Deformation', 'FontSize', PlotConfig.Font.TitleSize, 'FontName', PlotConfig.Font.Name);
+                grid on;
+                
+                % 添加专业框线（上框线和右框线）
+                PlotConfig.add_professional_box(h_ax);
+                
+                % 简化图例处理 - 只显示关键时间步
+                if valid_steps > 0
+                    % 选择关键时间步：初始、1/4、1/2、3/4、最终
+                    key_indices = [1, max(1, floor(valid_steps/4)), floor(valid_steps/2), ...
+                                  min(valid_steps, floor(3*valid_steps/4)), valid_steps];
+                    key_indices = unique(key_indices); % 确保不重复
+                    key_indices = key_indices(key_indices <= valid_steps); % 确保不超出范围
+                    
+                    % 创建关键时间步的图例句柄和标签
+                    key_handles = plot_handles(key_indices);
+                    key_legend = legend_entries(key_indices);
+                    
+                    % 添加图例 - 确保句柄和标签数量匹配
+                    if ~isempty(key_legend) && length(key_handles) == length(key_legend)
+                        legend(key_handles, key_legend, 'Location', 'best');
+                    else
+                        % 如果数量不匹配，使用所有有效步数
+                        legend(plot_handles, legend_entries, 'Location', 'best');
+                    end
+                end
             end
             
             % 使用统一配置设置专业绘图样式
@@ -979,6 +1014,28 @@ classdef Visualizer
 
             % 添加暂停确保图形显示
             pause(0.2);
+        end
+
+        %% # 统一标题构建方法（消除重复代码）
+        function full_title = build_timestep_title(field_name, step, time_value)
+            % build_timestep_title - 统一构建时间步标题
+            %
+            % 语法:
+            %   full_title = Visualizer.build_timestep_title(field_name, step, time_value)
+            %
+            % 输入参数:
+            %   field_name - 物理量名称
+            %   step - 时间步编号
+            %   time_value - 时间值
+            %
+            % 输出参数:
+            %   full_title - 完整的标题字符串
+            %
+            % 说明:
+            %   消除重复的标题构建代码，统一标题格式
+            
+            full_title = sprintf('%s (Step: %d, Time: %.4fs)', ...
+                PlotConfig.get_field_title(field_name), step, time_value);
         end
     end
 end

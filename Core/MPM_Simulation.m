@@ -388,12 +388,17 @@ classdef MPM_Simulation
                 if isempty(h_fig) || isempty(h_ax) || ~isvalid(h_fig) || ~isvalid(h_ax)
                     % 创建新图窗
                     [h_fig, h_ax] = PlotConfig.create_figure();
+                    % 初始化图形对象
+                    h_scatter = [];
                 else
                     % 使用现有图窗
                     figure(h_fig);
                     axes(h_ax);
                     cla(h_ax); % 清除现有内容
+                    h_scatter = [];
                 end
+            else
+                h_scatter = [];
             end
 
             % 主循环
@@ -455,10 +460,51 @@ classdef MPM_Simulation
                     last_progress_output = step;
                 end
 
-                % 更新实时动画（存档版本逻辑：每次更新完全重绘）
+                % 更新实时动画（优化版本：使用update_plot_data方法）
                 if enable_realtime_animation && step > 0 && rem(step, plot_interval) == 0
                     title_text = ['Time = ', num2str(obj.total_time, '%.4f'), ' s, Step = ', num2str(step)];
-                    Visualizer.update_realtime_animation(Grid, Particle, title_text, particle_region);
+                    
+                    if isempty(h_scatter) || ~isvalid(h_scatter)
+                        % 第一次更新：完全重绘
+                        cla(h_ax);
+                        Grid.show_grid();
+                        Grid.show_boundary();
+                        hold on;
+                        
+                        % 绘制初始区域虚线（如果提供）
+                        if ~isempty(particle_region)
+                            x_min = particle_region(1);
+                            x_max = particle_region(2);
+                            y_min = particle_region(3);
+                            y_max = particle_region(4);
+                            x_rect = [x_min, x_max, x_max, x_min, x_min];
+                            y_rect = [y_min, y_min, y_max, y_max, y_min];
+                            plot(x_rect, y_rect, 'k--', 'LineWidth', 1.5, 'Color', 'k', 'DisplayName', 'Initial Region');
+                        end
+                        
+                        % 创建初始散点图
+                        current_stress = Particle.particle_stress(:,1);
+                        h_scatter = scatter(Particle.particles_coord(:,1), Particle.particles_coord(:,2), ...
+                            20, current_stress, 'filled', 'DisplayName', 'Particles');
+                        
+                        % 设置坐标轴和颜色映射
+                        axis equal;
+                        xlim(Grid.grid_limits(1:2));
+                        ylim(Grid.grid_limits(3:4));
+                        PlotConfig.apply_colormap(h_ax);
+                        colorbar;
+                        box on;
+                        title(title_text, 'FontSize', 14);
+                        legend('Location', 'best');
+                    else
+                        % 后续更新：只更新数据
+                        current_stress = Particle.particle_stress(:,1);
+                        Particle.update_plot_data(h_scatter, current_stress, Grid.grid_limits);
+                        title(h_ax, title_text, 'FontSize', 14);
+                    end
+                    
+                    % 强制刷新显示
+                    drawnow;
                 end
 
                 % 性能优化：减少数据保存频率（只在需要时保存）
@@ -591,13 +637,13 @@ classdef MPM_Simulation
                 config.total_time = obj.target_total_time;
             end
             if ~isfield(config, 'save_interval')
-                config.save_interval = 1000;
+                config.save_interval = 5000;      % 增大保存间隔，减少I/O开销
             end
             if ~isfield(config, 'progress_interval')
-                config.progress_interval = 100;
+                config.progress_interval = 500;   % 增大进度输出间隔，减少输出开销
             end
             if ~isfield(config, 'plot_interval')
-                config.plot_interval = 500;
+                config.plot_interval = 1000;      % 增大云图更新间隔，减少图形开销
             end
             if ~isfield(config, 'enable_realtime_animation')
                 config.enable_realtime_animation = false;
@@ -612,7 +658,7 @@ classdef MPM_Simulation
                 config.particle_region = [];
             end
             if ~isfield(config, 'cfl_output_interval')
-                config.cfl_output_interval = 100;  % 默认每100步输出一次CFL信息
+                config.cfl_output_interval = 500;  % 增大CFL输出间隔，减少计算开销
             end
             if ~isfield(config, 'output_dir')
                 config.output_dir = './output';

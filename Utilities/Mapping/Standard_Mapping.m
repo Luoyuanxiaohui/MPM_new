@@ -5,12 +5,48 @@
 % 作者: Zi-Qi Luo
 % 学校: 南京大学
 % 创建时间: 2025年10月 写于香港理工大学深圳研究院
-% 最后更新时间: 2025年11月3日
+% 最后更新时间: 2025年11月11日
 % ================================================================
 
 classdef Standard_Mapping
     %% # 标准MPM映射策略类
 
+    methods (Static)
+        %% # 检查节点索引是否有效
+        function [is_valid, index_whole] = check_node_validity(Grid, base, offset)
+            % check_node_validity - 检查节点索引是否在有效范围内
+            %
+            % 语法:
+            %   [is_valid, index_whole] = Standard_Mapping.check_node_validity(Grid, base, offset)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   base - 基节点索引 [i, j]
+            %   offset - 偏移量 [di, dj]
+            %
+            % 输出参数:
+            %   is_valid - 是否有效 (true/false)
+            %   index_whole - 全局节点索引
+            %
+            % 说明:
+            %   消除重复的边界检查代码，提高代码复用性
+            
+            index = base + offset;
+            
+            % 检查边界条件
+            if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
+                index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
+                if index_whole <= Grid.grid_node_num
+                    is_valid = true;
+                    return;
+                end
+            end
+            
+            is_valid = false;
+            index_whole = 0;
+        end
+    end
+    
     methods
         %% # P2G映射方法
         function [Grid, performance_time] = particle_to_grid(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, gravity, dtime, shape_func)
@@ -63,48 +99,50 @@ classdef Standard_Mapping
             particle_acceleration = Particle.particle_acceleration;
             particle_volume = Particle.particle_volume;
             
+            % 性能优化：预分配固定大小数组，适合Taichi迁移
+            max_support_nodes = (offset_end - offset_start + 1)^2;
+            
             for p = 1:particles_num
                 base = base_all(p, :);
-                % 直接使用应力分量，避免构建完整张量
-                stress_tensor = [stress_xx(p), stress_xy(p); stress_xy(p), stress_yy(p)];
+                % 最优直接索引方式：直接使用应力分量计算，避免构建完整张量
+                sigma_xx = stress_xx(p);
+                sigma_yy = stress_yy(p);
+                sigma_xy = stress_xy(p);
 
-                % 使用动态数组，避免过度预分配
-                valid_indices = [];
-                valid_weights = [];
-                valid_gradients = [];
+                % 预分配固定大小数组，避免动态增长
+                valid_indices = zeros(max_support_nodes, 1);
+                valid_weights = zeros(max_support_nodes, 1);
+                valid_gradients = zeros(max_support_nodes, 2);
+                valid_count = 0;
 
                 idx = 1;
                 for i = offset_range
                     for j = offset_range
                         offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
-                        grad_weight = squeeze(weight_gradient_table(p, idx, :))';
+                        % 最优直接索引方式：直接访问梯度分量
+                        grad_x = weight_gradient_table(p, idx, 1);  % 直接访问x分量
+                        grad_y = weight_gradient_table(p, idx, 2);  % 直接访问y分量
+                        grad_weight = [grad_x, grad_y];             % 构建梯度向量
 
-                        index = base + offset;
-
-                        if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
-                            index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
-                            if index_whole <= Grid.grid_node_num
-                                valid_indices = [valid_indices; index_whole];
-                                valid_weights = [valid_weights; weight];
-                                valid_gradients = [valid_gradients; grad_weight];
-                                
-                                % 调试：检查边界节点
-                                if index(1) == 0 || index(1) == Grid.gridnum_x || index(2) == 0 || index(2) == Grid.gridnum_y
-                                    % 边界节点，记录调试信息
-                                    if weight < 0 || weight > 1
-                                        warning('边界节点权重异常: 节点[%d,%d], 权重=%.6f, 质点[%.3f,%.3f]', ...
-                                            index(1), index(2), weight, Particle.particles_coord(p,1), Particle.particles_coord(p,2));
-                                    end
-                                end
-                            end
+                        % 使用辅助方法检查节点有效性
+                        [is_valid, index_whole] = Standard_Mapping.check_node_validity(Grid, base, offset);
+                        
+                        if is_valid
+                            valid_count = valid_count + 1;
+                            valid_indices(valid_count) = index_whole;
+                            valid_weights(valid_count) = weight;
+                            valid_gradients(valid_count, :) = grad_weight;
                         end
                         idx = idx + 1;
                     end
                 end
-
-                % 处理有效节点
-                if ~isempty(valid_indices)
+                
+                % 截取有效部分并处理有效节点
+                if valid_count > 0
+                    valid_indices = valid_indices(1:valid_count);
+                    valid_weights = valid_weights(1:valid_count);
+                    valid_gradients = valid_gradients(1:valid_count, :);
 
                     % 批量处理有效节点 - 向量化优化
                     % zhou(2025)公式16
@@ -137,14 +175,22 @@ classdef Standard_Mapping
                     Grid.grid_external_force(valid_indices, 1) = Grid.grid_external_force(valid_indices, 1) + gravity_x;
                     Grid.grid_external_force(valid_indices, 2) = Grid.grid_external_force(valid_indices, 2) + gravity_y;
 
-                    % 应力力映射 - 向量化优化
+                    % 应力力映射 - 最优直接索引方式
                     % zhou(2025)表1-3 步骤5
-                    % 预计算应力力分量 - 使用矩阵乘法避免循环
-                    stress_force = particle_volume(p) * (valid_gradients * stress_tensor');
-                    
-                    % 向量化更新内部力
-                    Grid.grid_internal_force(valid_indices, 1) = Grid.grid_internal_force(valid_indices, 1) + stress_force(:,1);
-                    Grid.grid_internal_force(valid_indices, 2) = Grid.grid_internal_force(valid_indices, 2) + stress_force(:,2);
+                    % 直接使用应力分量计算应力力，避免矩阵乘法
+                    p_volume = particle_volume(p);
+                    for k = 1:valid_count
+                        grad_x = valid_gradients(k, 1);
+                        grad_y = valid_gradients(k, 2);
+                        
+                        % 应力力分量：σ_ij * ∂N_I/∂x_j
+                        stress_force_x = p_volume * (sigma_xx * grad_x + sigma_xy * grad_y);
+                        stress_force_y = p_volume * (sigma_xy * grad_x + sigma_yy * grad_y);
+                        
+                        % 更新内部力
+                        Grid.grid_internal_force(valid_indices(k), 1) = Grid.grid_internal_force(valid_indices(k), 1) + stress_force_x;
+                        Grid.grid_internal_force(valid_indices(k), 2) = Grid.grid_internal_force(valid_indices(k), 2) + stress_force_y;
+                    end
                 end
             end
 
@@ -197,11 +243,11 @@ classdef Standard_Mapping
 
             particles_num = Particle.particles_num;
 
-            % 预分配内存 - 优化版本
-            new_velocities = zeros(particles_num, 2);
-            displacement_increments = zeros(particles_num, 2);
-            displacement_gradients = zeros(2, 2, particles_num);  % 位移梯度
-            new_accelerations = zeros(particles_num, 2);
+            % 预分配内存 - 优化版本（明确数据类型，适合Taichi迁移）
+            new_velocities = zeros(particles_num, 2, 'double');
+            displacement_increments = zeros(particles_num, 2, 'double');
+            displacement_gradients = zeros(2, 2, particles_num, 'double');  % 位移梯度
+            new_accelerations = zeros(particles_num, 2, 'double');
 
             % 预计算形状函数偏移范围（避免重复计算）
             [offset_start, offset_end] = shape_func.get_offset_range();
@@ -221,15 +267,13 @@ classdef Standard_Mapping
                     for j = offset_range
                         offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
-                        % grad_weight = squeeze(weight_gradient_table(p, idx, :))'; % 延迟计算
 
-                        index = base + offset;
-                        if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
-                            index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
-                            if index_whole <= Grid.grid_node_num
-                                valid_indices = [valid_indices; index_whole];
-                                valid_weights = [valid_weights; weight];
-                            end
+                        % 使用辅助方法检查节点有效性
+                        [is_valid, index_whole] = Standard_Mapping.check_node_validity(Grid, base, offset);
+                        
+                        if is_valid
+                            valid_indices = [valid_indices; index_whole];
+                            valid_weights = [valid_weights; weight];
                         end
                         idx = idx + 1;
                     end
@@ -252,14 +296,15 @@ classdef Standard_Mapping
                     num_valid = length(valid_indices);
                     local_idx = 1;
                     for k = 1:num_valid
-                        % 获取形函数梯度
-                        grad_weight = squeeze(weight_gradient_table(p, local_idx, :))';
+                        % 最优直接索引方式：直接访问梯度分量
+                        grad_x = weight_gradient_table(p, local_idx, 1);  % 直接访问x分量
+                        grad_y = weight_gradient_table(p, local_idx, 2);  % 直接访问y分量
 
                         % 根据Zhou2025公式(111)计算位移梯度: Δu_i,j(x) = ∑_I Δu_iI * ∂N_I(x)/∂x_j
-                        displacement_gradient(1,1) = displacement_gradient(1,1) + grid_displacements(k,1) * grad_weight(1);
-                        displacement_gradient(1,2) = displacement_gradient(1,2) + grid_displacements(k,1) * grad_weight(2);
-                        displacement_gradient(2,1) = displacement_gradient(2,1) + grid_displacements(k,2) * grad_weight(1);
-                        displacement_gradient(2,2) = displacement_gradient(2,2) + grid_displacements(k,2) * grad_weight(2);
+                        displacement_gradient(1,1) = displacement_gradient(1,1) + grid_displacements(k,1) * grad_x;
+                        displacement_gradient(1,2) = displacement_gradient(1,2) + grid_displacements(k,1) * grad_y;
+                        displacement_gradient(2,1) = displacement_gradient(2,1) + grid_displacements(k,2) * grad_x;
+                        displacement_gradient(2,2) = displacement_gradient(2,2) + grid_displacements(k,2) * grad_y;
 
                         local_idx = local_idx + 1;
                     end
@@ -282,10 +327,15 @@ classdef Standard_Mapping
             % 根据Zhou2025公式(112): F_ij^{t+Δt} = (δ_ik + ∑_I Δu_il B_lk^0(x)) F_kj^t
             % 其中: ∑_I Δu_il B_lk^0(x) = displacement_gradient (位移梯度张量)
             for p = 1:particles_num
-                F_old = reshape(Particle.particle_F(p, :), 2, 2);
-                deformation_gradient_increment = eye(2) + displacement_gradients(:,:,p);
+                % 最优直接索引方式：直接访问变形梯度分量
+                F_old = [Particle.particle_F(p, 1), Particle.particle_F(p, 3);  % [F11, F12]
+                         Particle.particle_F(p, 2), Particle.particle_F(p, 4)]; % [F21, F22]
+                % 优化：避免重复创建eye(2)矩阵，直接构造增量矩阵
+                displacement_gradient = displacement_gradients(:,:,p);
+                deformation_gradient_increment = [1 + displacement_gradient(1,1), displacement_gradient(1,2);
+                                                 displacement_gradient(2,1), 1 + displacement_gradient(2,2)];
                 F_new = deformation_gradient_increment * F_old;
-                Particle.particle_F(p, :) = F_new(:)';
+                Particle.particle_F(p, :) = [F_new(1,1), F_new(2,1), F_new(1,2), F_new(2,2)];
                 Particle.particle_J(p) = det(F_new);
             end
 

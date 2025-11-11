@@ -5,13 +5,49 @@
 % 作者: Zi-Qi Luo
 % 学校: 南京大学
 % 创建时间: 2025年10月 写于香港理工大学深圳研究院
-% 最后更新时间: 2025年11月3日
+% 最后更新时间: 2025年11月11日
 % ================================================================
 
 classdef APIC_Mapping
     %% # APIC映射策略类
     % 实现仿射粒子动力学映射算法
 
+    methods (Static)
+        %% # 检查节点索引是否有效
+        function [is_valid, index_whole] = check_node_validity(Grid, base, offset)
+            % check_node_validity - 检查节点索引是否在有效范围内
+            %
+            % 语法:
+            %   [is_valid, index_whole] = APIC_Mapping.check_node_validity(Grid, base, offset)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   base - 基节点索引 [i, j]
+            %   offset - 偏移量 [di, dj]
+            %
+            % 输出参数:
+            %   is_valid - 是否有效 (true/false)
+            %   index_whole - 全局节点索引
+            %
+            % 说明:
+            %   消除重复的边界检查代码，提高代码复用性
+            
+            index = base + offset;
+            
+            % 检查边界条件
+            if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
+                index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
+                if index_whole <= Grid.grid_node_num
+                    is_valid = true;
+                    return;
+                end
+            end
+            
+            is_valid = false;
+            index_whole = 0;
+        end
+    end
+    
     methods
         %% # P2G映射方法
         function [Grid, performance_time] = particle_to_grid(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, gravity, dtime, shape_func)
@@ -66,8 +102,10 @@ classdef APIC_Mapping
             
             for p = 1:particles_num
                 base = base_all(p, :);
-                % 直接使用应力分量，避免构建完整张量
-                stress_tensor = [stress_xx(p), stress_xy(p); stress_xy(p), stress_yy(p)];
+                % 最优直接索引方式：直接使用应力分量计算，避免构建完整张量
+                sigma_xx = stress_xx(p);
+                sigma_yy = stress_yy(p);
+                sigma_xy = stress_xy(p);
 
                 % 使用动态数组，避免过度预分配
                 valid_indices = [];
@@ -79,26 +117,18 @@ classdef APIC_Mapping
                     for j = offset_range
                         offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
-                        grad_weight = squeeze(weight_gradient_table(p, idx, :))';
+                        % 最优直接索引方式：直接访问梯度分量
+                        grad_x = weight_gradient_table(p, idx, 1);  % 直接访问x分量
+                        grad_y = weight_gradient_table(p, idx, 2);  % 直接访问y分量
+                        grad_weight = [grad_x, grad_y];             % 构建梯度向量
 
-                        index = base + offset;
-
-                        if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
-                            index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
-                            if index_whole <= Grid.grid_node_num
-                                valid_indices = [valid_indices; index_whole];
-                                valid_weights = [valid_weights; weight];
-                                valid_gradients = [valid_gradients; grad_weight];
-                                
-                                % 调试：检查边界节点
-                                if index(1) == 0 || index(1) == Grid.gridnum_x || index(2) == 0 || index(2) == Grid.gridnum_y
-                                    % 边界节点，记录调试信息
-                                    if weight < 0 || weight > 1
-                                        warning('APIC边界节点权重异常: 节点[%d,%d], 权重=%.6f, 质点[%.3f,%.3f]', ...
-                                            index(1), index(2), weight, Particle.particles_coord(p,1), Particle.particles_coord(p,2));
-                                    end
-                                end
-                            end
+                        % 使用辅助方法检查节点有效性
+                        [is_valid, index_whole] = APIC_Mapping.check_node_validity(Grid, base, offset);
+                        
+                        if is_valid
+                            valid_indices = [valid_indices; index_whole];
+                            valid_weights = [valid_weights; weight];
+                            valid_gradients = [valid_gradients; grad_weight];
                         end
                         idx = idx + 1;
                     end
@@ -135,7 +165,9 @@ classdef APIC_Mapping
 
                     % 计算仿射系数矩阵C - 公式: C = B * inv(D) * m_p (参考代码实现)
                     % zhou(2025)公式108-2
-                    Bp = reshape(Particle.particle_Bmatrix(p, :), [2, 2]);
+                    % 最优直接索引方式：直接访问B矩阵分量
+                    Bp = [Particle.particle_Bmatrix(p, 1), Particle.particle_Bmatrix(p, 3);  % [B11, B12]
+                          Particle.particle_Bmatrix(p, 2), Particle.particle_Bmatrix(p, 4)]; % [B21, B22]
                     if det(D) > 1e-12  % 避免奇异矩阵
                         C = Bp / D ;  % 等价于 C = Bp * inv(D)
                     else
@@ -185,15 +217,22 @@ classdef APIC_Mapping
                     Grid.grid_external_force(valid_indices, 1) = Grid.grid_external_force(valid_indices, 1) + gravity_x;
                     Grid.grid_external_force(valid_indices, 2) = Grid.grid_external_force(valid_indices, 2) + gravity_y;
 
-                    % 应力力映射 - 向量化优化
+                    % 应力力映射 - 最优直接索引方式
                     % zhou(2025)表1-3 步骤5
                     p_volume = particle_volume(p);
-                    % 预计算应力力分量 - 使用矩阵乘法避免循环
-                    stress_force = p_volume * (valid_gradients * stress_tensor');
-                    
-                    % 向量化更新内部力
-                    Grid.grid_internal_force(valid_indices, 1) = Grid.grid_internal_force(valid_indices, 1) + stress_force(:,1);
-                    Grid.grid_internal_force(valid_indices, 2) = Grid.grid_internal_force(valid_indices, 2) + stress_force(:,2);
+                    % 直接使用应力分量计算应力力，避免矩阵乘法
+                    for k = 1:length(valid_indices)
+                        grad_x = valid_gradients(k, 1);
+                        grad_y = valid_gradients(k, 2);
+                        
+                        % 应力力分量：σ_ij * ∂N_I/∂x_j
+                        stress_force_x = p_volume * (sigma_xx * grad_x + sigma_xy * grad_y);
+                        stress_force_y = p_volume * (sigma_xy * grad_x + sigma_yy * grad_y);
+                        
+                        % 更新内部力
+                        Grid.grid_internal_force(valid_indices(k), 1) = Grid.grid_internal_force(valid_indices(k), 1) + stress_force_x;
+                        Grid.grid_internal_force(valid_indices(k), 2) = Grid.grid_internal_force(valid_indices(k), 2) + stress_force_y;
+                    end
                 end
             end
 
@@ -247,13 +286,13 @@ classdef APIC_Mapping
 
             particles_num = Particle.particles_num;
 
-            % 预分配内存
-            new_velocities = zeros(particles_num, 2);
-            displacement_increments = zeros(particles_num, 2);
-            displacement_gradients = zeros(2, 2, particles_num);  % 位移梯度
+            % 预分配内存（明确数据类型，适合Taichi迁移）
+            new_velocities = zeros(particles_num, 2, 'double');
+            displacement_increments = zeros(particles_num, 2, 'double');
+            displacement_gradients = zeros(2, 2, particles_num, 'double');  % 位移梯度
 
             % 加速度映射 - 参考代码格式
-            new_accelerations = zeros(particles_num, 2);
+            new_accelerations = zeros(particles_num, 2, 'double');
 
             % 预计算网格物理量，避免重复访问
             grid_velocity = Grid.grid_velocity;
@@ -280,13 +319,12 @@ classdef APIC_Mapping
                         offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
 
-                        index = base + offset;
-                        if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
-                            index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
-                            if index_whole <= Grid.grid_node_num
-                                valid_indices = [valid_indices; index_whole];
-                                valid_weights = [valid_weights; weight];
-                            end
+                        % 使用辅助方法检查节点有效性
+                        [is_valid, index_whole] = APIC_Mapping.check_node_validity(Grid, base, offset);
+                        
+                        if is_valid
+                            valid_indices = [valid_indices; index_whole];
+                            valid_weights = [valid_weights; weight];
                         end
                         idx = idx + 1;
                     end
@@ -319,11 +357,13 @@ classdef APIC_Mapping
                     B_new = zeros(2, 2);
                     xp = particles_coord(p, :);
 
-                    % 预计算所有形函数梯度 - 避免重复squeeze操作
+                    % 预计算所有形函数梯度 - 最优直接索引方式
                     num_valid = length(valid_indices);
                     grad_weights = zeros(num_valid, 2);
                     for k = 1:num_valid
-                        grad_weights(k, :) = squeeze(weight_gradient_table(p, k, :))';
+                        % 直接访问梯度分量
+                        grad_weights(k, 1) = weight_gradient_table(p, k, 1);  % x分量
+                        grad_weights(k, 2) = weight_gradient_table(p, k, 2);  % y分量
                     end
 
                     % 向量化计算位移梯度 - 使用矩阵乘法替代循环
@@ -364,10 +404,15 @@ classdef APIC_Mapping
             % 根据Zhou2025公式(112): F_ij^{t+Δt} = (δ_ik + ∑_I Δu_il B_lk^0(x)) F_kj^t
             % 其中: ∑_I Δu_il B_lk^0(x) = displacement_gradient (位移梯度张量)
             for p = 1:particles_num
-                F_old = reshape(Particle.particle_F(p, :), 2, 2);
-                deformation_gradient_increment = eye(2) + displacement_gradients(:,:,p);
+                % 最优直接索引方式：直接访问变形梯度分量
+                F_old = [Particle.particle_F(p, 1), Particle.particle_F(p, 3);  % [F11, F12]
+                         Particle.particle_F(p, 2), Particle.particle_F(p, 4)]; % [F21, F22]
+                % 优化：避免重复创建eye(2)矩阵，直接构造增量矩阵
+                displacement_gradient = displacement_gradients(:,:,p);
+                deformation_gradient_increment = [1 + displacement_gradient(1,1), displacement_gradient(1,2);
+                                                 displacement_gradient(2,1), 1 + displacement_gradient(2,2)];
                 F_new = deformation_gradient_increment * F_old;
-                Particle.particle_F(p, :) = F_new(:)';
+                Particle.particle_F(p, :) = [F_new(1,1), F_new(2,1), F_new(1,2), F_new(2,2)];
                 Particle.particle_J(p) = det(F_new);
             end
 

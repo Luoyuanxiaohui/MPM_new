@@ -173,6 +173,10 @@ classdef ProjectionGrid_2D < Grid_2D
             numerator = zeros(obj.grid_node_num, 1);
             denominator = zeros(obj.grid_node_num, 1);
             
+            % 预计算支持区域大小 - 避免重复计算
+            shape_func = ShapeFunction_Factory.create(shape_function_type);
+            support_size = sqrt(shape_func.SUPPORT_NODES);
+            
             % 使用预计算的形函数权重进行向量化映射
             for p = 1:particles_num
                 % 获取质点质量
@@ -185,10 +189,6 @@ classdef ProjectionGrid_2D < Grid_2D
                 % 获取当前质点的权重表
                 weight_row = obj.cached_weight_table(p, :);
                 weight_idx = 1;
-                
-                % 使用形函数工厂获取支持区域大小
-                shape_func = ShapeFunction_Factory.create(shape_function_type);
-                support_size = sqrt(shape_func.SUPPORT_NODES);
                 
                 % 计算影响该质点的投影网格节点
                 for i = 0:support_size-1
@@ -262,6 +262,10 @@ classdef ProjectionGrid_2D < Grid_2D
                     obj.shape_function_type, shape_function_type);
             end
             
+            % 预计算支持区域大小 - 避免重复计算
+            shape_func = ShapeFunction_Factory.create(shape_function_type);
+            support_size = sqrt(shape_func.SUPPORT_NODES);
+            
             % 使用预计算的形函数权重进行向量化映射
             for p = 1:particles_num
                 % 获取当前质点的基坐标
@@ -275,10 +279,6 @@ classdef ProjectionGrid_2D < Grid_2D
                 % 累加投影网格节点贡献
                 strain_sum = 0;
                 weight_sum = 0;
-                
-                % 使用形函数工厂获取支持区域大小
-                shape_func = ShapeFunction_Factory.create(shape_function_type);
-                support_size = sqrt(shape_func.SUPPORT_NODES);
                 
                 % 计算影响该质点的投影网格节点
                 for i = 0:support_size-1

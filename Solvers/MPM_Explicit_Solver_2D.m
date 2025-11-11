@@ -45,18 +45,22 @@ tic_shape = tic;
 % 使用形状函数工厂
 shape_func = ShapeFunction_Factory.create(solver.shape_function_type);
 
-% 计算所有质点的基坐标 
+% 计算所有质点的基坐标
 particles_num = Particle.particles_num;
-Xp_all = (Particle.particles_coord - [Grid.grid_limits(1), Grid.grid_limits(3)]) ./ Grid.grid_size;
+
+% 性能优化：避免重复计算网格尺寸倒数
+grid_size = Grid.grid_size;
+grid_limits = Grid.grid_limits;
+
+% 向量化计算所有质点的归一化坐标
+Xp_all = (Particle.particles_coord - [grid_limits(1), grid_limits(3)]) ./ grid_size;
 
 % 确定每个质点对应的基节点
 base_all = floor(Xp_all - 0.5);
 fx_all = Xp_all - base_all;
 
-% 移除冗余的边界质点坐标检查调试代码
-
 % 计算形状函数权重和梯度
-[weight_table, weight_gradient_table] = shape_func.compute(particles_num, fx_all, Grid.grid_size);
+[weight_table, weight_gradient_table] = shape_func.compute(particles_num, fx_all, grid_size);
 
 shape_function_time = toc(tic_shape);
 
