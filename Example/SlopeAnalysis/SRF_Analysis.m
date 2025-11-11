@@ -202,15 +202,15 @@ classdef SRF_Analysis
                 
                 % 底部固定边界
                 bottom_coords = [grid_limits(1), grid_limits(2), grid_limits(3), 0];
-                Grid = Boundary_Conditions.set_boundary(Grid, 'bottom', [1, 1], [0, 0], bottom_coords);
+                Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'bottom', [1, 1], [0, 0], bottom_coords);
                 
                 % 左侧滚动边界
                 left_coords = [grid_limits(1), 0, grid_limits(3), grid_limits(4)];
-                Grid = Boundary_Conditions.set_boundary(Grid, 'left', [1, 0], [0, 0], left_coords);
+                Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'left', [1, 0], [0, 0], left_coords);
                 
                 % 右侧滚动边界
                 right_coords = [60, grid_limits(2), grid_limits(3), grid_limits(4)];
-                Grid = Boundary_Conditions.set_boundary(Grid, 'right', [1, 0], [0, 0], right_coords);
+                Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'right', [1, 0], [0, 0], right_coords);
                 
                 % 应用K0地应力平衡
                 K0 = 1 - sind(material_params.phi);
