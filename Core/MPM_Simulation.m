@@ -193,28 +193,35 @@ classdef MPM_Simulation
             velocity_norms = sqrt(sum(particle_velocities.^2, 2));
             max_velocity = max(velocity_norms);
 
-            % 性能优化：缓存材料参数计算
-            persistent cached_wave_speed;
+            % 实时计算材料波速（不使用缓存，确保使用当前材料参数）
             material = Particle.material_parameters;
 
-            if isempty(cached_wave_speed)
-                E = material.E;
-                nu = material.nu;
-                rho = material.rho;
-
-                % 计算弹性常数 (平面应变)
-                lambda = E * nu / ((1 + nu) * (1 - 2 * nu));
-                mu = E / (2 * (1 + nu));
-
-                % 计算体积模量 K
-                K = lambda + 2/3 * mu;
-
-                % 计算材料波速: c = √((K + 4/3 G) / ρ)
-                % 注意: G = mu (剪切模量)
-                cached_wave_speed = sqrt((K + 4/3 * mu) / rho);
+            % 调试输出：检查材料参数
+            if obj.current_step == 1
+                fprintf('CFL调试 - 材料参数: E=%.2e Pa, nu=%.3f, rho=%.1f kg/m³\n', ...
+                    material.E, material.nu, material.rho);
             end
 
-            wave_speed = cached_wave_speed;
+            E = material.E;
+            nu = material.nu;
+            rho = material.rho;
+
+            % 计算弹性常数 (平面应变)
+            lambda = E * nu / ((1 + nu) * (1 - 2 * nu));
+            mu = E / (2 * (1 + nu));
+
+            % 计算体积模量 K
+            K = lambda + 2/3 * mu;
+
+            % 计算材料波速: c = √((K + 4/3 G) / ρ)
+            % 注意: G = mu (剪切模量)
+            wave_speed = sqrt((K + 4/3 * mu) / rho);
+            
+            % 调试输出：检查波速计算
+            if obj.current_step == 1
+                fprintf('CFL调试 - 波速计算: lambda=%.2e, mu=%.2e, K=%.2e, c=%.2f m/s\n', ...
+                    lambda, mu, K, wave_speed);
+            end
 
             % 计算CFL时间步长: Δt = C_r * h / max(c, ‖ẋ‖)
             denominator = max(wave_speed, max_velocity);

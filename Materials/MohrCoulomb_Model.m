@@ -62,7 +62,7 @@ classdef MohrCoulomb_Model < Constitutive_Model_Base
             epsilon_xx = strain(1);
             epsilon_yy = strain(2);
             epsilon_xy = strain(3);
-            epsilon_z = strain(4);  % 平面应变假设：ε_z = 0
+            epsilon_z = 0;  % 平面应变假设：ε_z = 0
 
             % 弹性应力预测 (4分量)
             sigma_xx_pred = lambda * (epsilon_xx + epsilon_yy + epsilon_z) + 2 * mu * epsilon_xx;
@@ -402,7 +402,7 @@ classdef MohrCoulomb_Model < Constitutive_Model_Base
             delta_epsilon_xx = strain_increment(1);
             delta_epsilon_yy = strain_increment(2);
             delta_epsilon_xy = strain_increment(3);
-            delta_epsilon_z = strain_increment(4);  % 平面应变假设：Δε_z = 0
+            delta_epsilon_z = 0;  % 平面应变假设：Δε_z = 0
 
             % 弹性应力增量
             delta_sigma_xx = lambda * (delta_epsilon_xx + delta_epsilon_yy + delta_epsilon_z) + 2 * mu * delta_epsilon_xx;

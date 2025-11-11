@@ -78,13 +78,13 @@ if run_srf_analysis
     fprintf('\n3. 运行强度折减法分析...\n');
     
     % 运行SRF分析
-    [FOS, srf_results] = SRF_Analysis.strength_reduction_analysis(...
+    [FOS, srf_results] = SlopeAnalysis.SRF_Analysis.strength_reduction_analysis(...
         slope_points, material_params, ...
         'SRF_range', [1.0, 2.0], ...  % 缩小范围以加快计算
         'SRF_steps', 10, ...          % 减少步数以加快计算
         'grid_size', [1.0, 1.0], ...
         'particles_per_cell', 4, ...   % 减少质点数：从36减少到4
-        'output_dir', './output_srf');
+        'output_dir', OutputManager.get_case_output_dir(OutputManager.CASE_SRF));
     
     % 存储MPM结果
     mpm_results.FOS = FOS;
@@ -92,7 +92,7 @@ if run_srf_analysis
     
     % 绘制SRF分析结果
     if show_plots
-        SRF_Analysis.plot_srf_results(srf_results, FOS);
+        SlopeAnalysis.SRF_Analysis.plot_srf_results(srf_results, FOS);
     end
 else
     fprintf('\n3. 跳过强度折减法分析\n');
@@ -104,18 +104,18 @@ if run_lem_comparison && run_srf_analysis
     fprintf('\n4. 运行LEM对比分析...\n');
     
     % 获取LEM参考结果
-    lem_results = LEM_Comparison.get_lem_reference_results();
+    lem_results = SlopeAnalysis.LEM_Comparison.get_lem_reference_results();
     
     % 对比MPM与LEM结果
-    comparison_results = LEM_Comparison.compare_mpm_lem(mpm_results, lem_results);
+    comparison_results = SlopeAnalysis.LEM_Comparison.compare_mpm_lem(mpm_results, lem_results);
     
     % 绘制对比图
     if show_plots
-        LEM_Comparison.plot_comparison(mpm_results, lem_results, comparison_results);
+        SlopeAnalysis.LEM_Comparison.plot_comparison(mpm_results, lem_results, comparison_results);
     end
     
     % 生成验证报告
-    LEM_Comparison.generate_validation_report(mpm_results, lem_results, comparison_results, './output_srf');
+    SlopeAnalysis.LEM_Comparison.generate_validation_report(mpm_results, lem_results, comparison_results, './output_srf');
     
 elseif run_lem_comparison && ~run_srf_analysis
     fprintf('\n4. 无法进行LEM对比分析：需要先运行SRF分析\n');
@@ -170,15 +170,15 @@ if run_single_simulation
     
     % 底部固定边界 - 设置在质点底部
     bottom_coords = [min_x, max_x, min_y, min_y];
-    Grid = Boundary_Conditions.set_boundary(Grid, 'bottom', [1, 1], [0, 0], bottom_coords);
+    Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'bottom', [1, 1], [0, 0], bottom_coords);
     
     % 左侧滚动边界 - 设置在质点左侧
     left_coords = [min_x, min_x, min_y, max_y];
-    Grid = Boundary_Conditions.set_boundary(Grid, 'left', [1, 0], [0, 0], left_coords);
+    Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'left', [1, 0], [0, 0], left_coords);
     
     % 右侧滚动边界 - 设置在质点右侧
     right_coords = [max_x, max_x, min_y, max_y];
-    Grid = Boundary_Conditions.set_boundary(Grid, 'right', [1, 0], [0, 0], right_coords);
+    Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'right', [1, 0], [0, 0], right_coords);
     
     % 应用K0地应力平衡
     K0 = 1 - sind(material_params.phi);
@@ -215,17 +215,8 @@ if run_single_simulation
     drawnow;
     
     % 清理输出目录
-    output_dir = './output_slope';
-    if ~exist(output_dir, 'dir')
-        mkdir(output_dir);
-    end
-    
-    files = dir(output_dir);
-    for i = 1:length(files)
-        if ~files(i).isdir && ~strcmp(files(i).name, '.') && ~strcmp(files(i).name, '..')
-            delete(fullfile(output_dir, files(i).name));
-        end
-    end
+    output_dir = OutputManager.get_case_output_dir(OutputManager.CASE_SLOPE);
+    OutputManager.clean_output_dir(OutputManager.CASE_SLOPE, 'keep_structure', true);
     
     % 运行模拟
     sim_config.total_time = simulation.target_total_time;

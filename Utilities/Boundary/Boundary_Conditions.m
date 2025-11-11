@@ -55,25 +55,25 @@ classdef Boundary_Conditions
                 length(left_indices), length(right_indices), length(bottom_indices), length(top_indices));
         end
 
-        %% # 设置边界条件方法
-        function Grid = set_boundary(Grid, boundary_type, fixed_dof, values, boundary_coords)
-            % set_boundary - 设置边界条件
+        %% # 设置位移增量边界条件方法
+        function Grid = set_displacement_boundary(Grid, boundary_type, fixed_dof, values, boundary_coords)
+            % set_displacement_boundary - 设置位移增量边界条件
             %
             % 语法:
-            %   Grid = Boundary_Conditions.set_boundary(Grid, boundary_type, fixed_dof, values, boundary_coords)
+            %   Grid = Boundary_Conditions.set_displacement_boundary(Grid, boundary_type, fixed_dof, values, boundary_coords)
             %
             % 输入参数:
             %   Grid - Grid_2D对象
             %   boundary_type - 边界类型 ('left', 'right', 'top', 'bottom')
             %   fixed_dof - 固定自由度 [fix_x, fix_y]
-            %   values - 固定值 [vx_value, vy_value]
+            %   values - 位移增量值 [dx_value, dy_value]
             %   boundary_coords - 边界应用区域 [xmin, xmax, ymin, ymax]
             %
             % 输出参数:
             %   Grid - 更新后的Grid_2D对象
             %
             % 说明:
-            %   在指定边界区域设置固定速度边界条件，使用精确的网格节点索引
+            %   在指定边界区域设置固定位移增量边界条件，使用精确的网格节点索引
 
             tolerance = Grid.grid_size(1) * 0.5;  % 增加容差，确保找到边界节点
 
@@ -129,6 +129,79 @@ classdef Boundary_Conditions
             end
         end
 
+        %% # 设置速度边界条件方法
+        function Grid = set_velocity_boundary(Grid, boundary_type, velocity_dof, velocity_values, boundary_coords)
+            % set_velocity_boundary - 设置速度边界条件
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.set_velocity_boundary(Grid, boundary_type, velocity_dof, velocity_values, boundary_coords)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %   boundary_type - 边界类型 ('left', 'right', 'top', 'bottom')
+            %   velocity_dof - 速度自由度 [vx_enabled, vy_enabled]
+            %   velocity_values - 速度值 [vx_value, vy_value]
+            %   boundary_coords - 边界应用区域 [xmin, xmax, ymin, ymax]
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   在指定边界区域设置固定速度边界条件，使用精确的网格节点索引
+
+            tolerance = Grid.grid_size(1) * 0.5;  % 增加容差，确保找到边界节点
+
+            switch boundary_type
+                case 'left'
+                    target_x = boundary_coords(1);
+                    nodes = find(abs(Grid.grid_nodes(:,1) - target_x) < tolerance & ...
+                        Grid.grid_nodes(:,2) >= boundary_coords(3) & ...
+                        Grid.grid_nodes(:,2) <= boundary_coords(4));
+
+                case 'right'
+                    target_x = boundary_coords(2);
+                    nodes = find(abs(Grid.grid_nodes(:,1) - target_x) < tolerance & ...
+                        Grid.grid_nodes(:,2) >= boundary_coords(3) & ...
+                        Grid.grid_nodes(:,2) <= boundary_coords(4));
+
+                case 'top'
+                    target_y = boundary_coords(4);
+                    nodes = find(abs(Grid.grid_nodes(:,2) - target_y) < tolerance & ...
+                        Grid.grid_nodes(:,1) >= boundary_coords(1) & ...
+                        Grid.grid_nodes(:,1) <= boundary_coords(2));
+
+                case 'bottom'
+                    target_y = boundary_coords(3);
+                    nodes = find(abs(Grid.grid_nodes(:,2) - target_y) < tolerance & ...
+                        Grid.grid_nodes(:,1) >= boundary_coords(1) & ...
+                        Grid.grid_nodes(:,1) <= boundary_coords(2));
+            end
+
+            % 输出调试信息
+            fprintf('设置速度边界条件: %s, 找到 %d 个节点\n', boundary_type, length(nodes));
+
+            % 应用速度边界条件 - 向量化优化
+            if velocity_dof(1)
+                % 向量化添加x方向速度边界条件
+                new_velocity_vx = [nodes, repmat(velocity_values(1), length(nodes), 1)];
+                if isempty(Grid.Velocity_Vx)
+                    Grid.Velocity_Vx = new_velocity_vx;
+                else
+                    Grid.Velocity_Vx = [Grid.Velocity_Vx; new_velocity_vx];
+                end
+            end
+
+            if velocity_dof(2)
+                % 向量化添加y方向速度边界条件
+                new_velocity_vy = [nodes, repmat(velocity_values(2), length(nodes), 1)];
+                if isempty(Grid.Velocity_Vy)
+                    Grid.Velocity_Vy = new_velocity_vy;
+                else
+                    Grid.Velocity_Vy = [Grid.Velocity_Vy; new_velocity_vy];
+                end
+            end
+        end
+
         %% # 应用边界条件方法
         function Grid = apply_boundary_conditions(Grid, boundary_type)
             % apply_boundary_conditions - 应用边界条件到网格节点
@@ -146,8 +219,8 @@ classdef Boundary_Conditions
             % 说明:
             %   应用指定的边界条件类型到网格节点
 
-            % 首先应用Grid中设置的固定边界条件
-            Grid = Boundary_Conditions.apply_fixed_velocity_boundary(Grid);
+            % 首先应用Grid中设置的位移增量边界条件
+            Grid = Boundary_Conditions.apply_displacement_boundary(Grid);
 
             % 然后应用指定的边界类型
             switch boundary_type
@@ -297,12 +370,12 @@ classdef Boundary_Conditions
             end
         end
 
-        %% # 应用固定速度边界条件
-        function Grid = apply_fixed_velocity_boundary(Grid)
-            % apply_fixed_velocity_boundary - 应用固定速度边界条件
+        %% # 应用位移增量边界条件
+        function Grid = apply_displacement_boundary(Grid)
+            % apply_displacement_boundary - 应用位移增量边界条件
             %
             % 语法:
-            %   Grid = Boundary_Conditions.apply_fixed_velocity_boundary(Grid)
+            %   Grid = Boundary_Conditions.apply_displacement_boundary(Grid)
             %
             % 输入参数:
             %   Grid - Grid_2D对象
@@ -311,7 +384,7 @@ classdef Boundary_Conditions
             %   Grid - 更新后的Grid_2D对象
             %
             % 说明:
-            %   应用Grid中设置的固定速度边界条件
+            %   应用Grid中设置的位移增量边界条件
             
             % 应用x方向固定边界
             if ~isempty(Grid.Fixed_Vx) && size(Grid.Fixed_Vx, 1) > 1
@@ -333,6 +406,47 @@ classdef Boundary_Conditions
                     if node_idx <= Grid.grid_node_num
                         Grid.grid_velocity(node_idx, 2) = fixed_value;
                         Grid.grid_momentum(node_idx, 2) = Grid.grid_mass(node_idx) * fixed_value;
+                    end
+                end
+            end
+        end
+
+        %% # 应用速度边界条件
+        function Grid = apply_velocity_boundary(Grid)
+            % apply_velocity_boundary - 应用速度边界条件
+            %
+            % 语法:
+            %   Grid = Boundary_Conditions.apply_velocity_boundary(Grid)
+            %
+            % 输入参数:
+            %   Grid - Grid_2D对象
+            %
+            % 输出参数:
+            %   Grid - 更新后的Grid_2D对象
+            %
+            % 说明:
+            %   应用Grid中设置的速度边界条件
+            
+            % 应用x方向速度边界
+            if ~isempty(Grid.Velocity_Vx) && size(Grid.Velocity_Vx, 1) > 1
+                for k = 1:size(Grid.Velocity_Vx, 1)
+                    node_idx = Grid.Velocity_Vx(k, 1);
+                    velocity_value = Grid.Velocity_Vx(k, 2);
+                    if node_idx <= Grid.grid_node_num
+                        Grid.grid_velocity(node_idx, 1) = velocity_value;
+                        Grid.grid_momentum(node_idx, 1) = Grid.grid_mass(node_idx) * velocity_value;
+                    end
+                end
+            end
+            
+            % 应用y方向速度边界
+            if ~isempty(Grid.Velocity_Vy) && size(Grid.Velocity_Vy, 1) > 1
+                for k = 1:size(Grid.Velocity_Vy, 1)
+                    node_idx = Grid.Velocity_Vy(k, 1);
+                    velocity_value = Grid.Velocity_Vy(k, 2);
+                    if node_idx <= Grid.grid_node_num
+                        Grid.grid_velocity(node_idx, 2) = velocity_value;
+                        Grid.grid_momentum(node_idx, 2) = Grid.grid_mass(node_idx) * velocity_value;
                     end
                 end
             end

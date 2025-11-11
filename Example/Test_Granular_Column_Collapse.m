@@ -108,12 +108,12 @@ Grid = Boundary_Conditions.precompute_boundary_indices(Grid, 3);  % 边界厚度
 % 设置底部边界条件：整个网格底部固定Y方向
 % 底部边界：Y方向固定为0，X方向自由
 boundary_coords = [particle_region(1), Grid.grid_limits(2), particle_region(3), particle_region(3)+0.01];  % 整个网格底部边界
-Grid = Boundary_Conditions.set_boundary(Grid, 'bottom', [0, 1], [0, 0], boundary_coords);
+Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'bottom', [0, 1], [0, 0], boundary_coords);
 
 % 设置左侧边界条件：质点区域左侧固定X方向
 % 左侧边界：X方向固定为0，Y方向自由
 boundary_coords = [particle_region(1), particle_region(1)+0.01, particle_region(3), particle_region(4)];  % 质点区域左侧边界
-Grid = Boundary_Conditions.set_boundary(Grid, 'left', [1, 0], [0, 0], boundary_coords);
+Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'left', [1, 0], [0, 0], boundary_coords);
 
 fprintf('   边界条件设置完成 (整个网格底部固定Y方向，质点左边固定X方向)\n');
 
@@ -160,20 +160,10 @@ drawnow;
 
 %% 7. 清理输出目录
 fprintf('7. 清理输出目录...\n');
-output_dir = './output_granular';  % 使用专门的输出目录
+output_dir = OutputManager.get_case_output_dir('granular');
 
-% 确保输出目录存在
-if ~exist(output_dir, 'dir')
-    mkdir(output_dir);
-end
-
-% 清理输出目录中的所有文件
-files = dir(output_dir);
-for i = 1:length(files)
-    if ~files(i).isdir && ~strcmp(files(i).name, '.') && ~strcmp(files(i).name, '..')
-        delete(fullfile(output_dir, files(i).name));
-    end
-end
+% 清理输出目录
+OutputManager.clean_output_dir('granular', 'keep_structure', true);
 fprintf('   输出目录已清理: %s\n', output_dir);
 
 %% 8. 运行模拟
@@ -201,7 +191,7 @@ sim_config.output_dir = output_dir;
 fprintf('9. 模拟完成:\n');
 
 fprintf('\n=== 颗粒柱坍塌模拟完成 ===\n');
-fprintf('模拟数据已保存到 ./output_granular 目录中\n');
+fprintf('模拟数据已保存到 %s 目录中\n', output_dir);
 fprintf('总模拟时间: %.3f s \n', simulation.target_total_time);
 fprintf('总时间步数: %d 步\n', simulation.current_step);
 

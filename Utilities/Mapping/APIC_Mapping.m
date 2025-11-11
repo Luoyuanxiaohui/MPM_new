@@ -45,10 +45,11 @@ classdef APIC_Mapping
             particles_num = Particle.particles_num;
 
             % 预计算应力张量 - 直接使用应力向量，避免构建完整张量
+            % 应力格式: [σ_xx, σ_yy, σ_z, σ_xy] (4分量)
             stress_xx = Particle.particle_stress(:, 1);
             stress_yy = Particle.particle_stress(:, 2);
-            stress_z = Particle.particle_stress(:, 3);  % 注意：σ_z现在是第3分量
-            stress_xy = Particle.particle_stress(:, 4);  % σ_xy现在是第4分量
+            stress_z = Particle.particle_stress(:, 3);  % σ_z是第3分量
+            stress_xy = Particle.particle_stress(:, 4);  % σ_xy是第4分量
 
             % zhou(2025)论文第二步
             % 预计算所有质点的有效索引和权重 - 向量化优化
@@ -158,16 +159,15 @@ classdef APIC_Mapping
                     % 存储APIC速度（用于调试）- 只存储最后一个节点的值
                     Particle.particle_APIC_velocity(p, :) = v_APIC_all(end, :);
 
-                    % 向量化计算总速度映射
-                    % 使用总速度进行映射 - 参考代码实现方式:
-                    % 质点速度部分乘以质量，仿射速度场部分不乘以质量
-                    velocity_x = valid_weights .* (particle_mass(p) * p_velocity(1)) + valid_weights .* v_APIC_all(:,1)* particle_mass(p); % 注意这里的乘法顺序
-                    velocity_y = valid_weights .* (particle_mass(p) * p_velocity(2)) + valid_weights .* v_APIC_all(:,2)* particle_mass(p); 
+                    % 向量化计算总动量映射
+                    % APIC动量映射公式: m_I v_I = ∑_p N_Ip m_p (v_p + C * (x_I - x_p))
+                    momentum_x = valid_weights .* (particle_mass(p) * (p_velocity(1) + v_APIC_all(:,1)));
+                    momentum_y = valid_weights .* (particle_mass(p) * (p_velocity(2) + v_APIC_all(:,2)));
 
                     % 动量映射到网格 - 公式: m_I v_I = ∑_p N_Ip m_p v_total
                     % zhou(2025)公式16
-                    Grid.grid_velocity(valid_indices, 1) = Grid.grid_velocity(valid_indices, 1) + velocity_x;
-                    Grid.grid_velocity(valid_indices, 2) = Grid.grid_velocity(valid_indices, 2) + velocity_y;
+                    Grid.grid_velocity(valid_indices, 1) = Grid.grid_velocity(valid_indices, 1) + momentum_x;
+                    Grid.grid_velocity(valid_indices, 2) = Grid.grid_velocity(valid_indices, 2) + momentum_y;
 
                     % 加速度映射（带质量权重）
                     p_acceleration = particle_acceleration(p,:);

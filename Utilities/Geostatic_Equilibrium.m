@@ -56,10 +56,11 @@ classdef Geostatic_Equilibrium
                 % 计算相对于参考高度的深度
                 depth = max(0, y - reference_y);
                 
-                % 垂直应力 (σ_yy = -ρ * g * depth) - 压应力为负
+                % 垂直应力 (σ_yy = ρ * g * depth) - 压应力为负
                 % 根据内力计算约定：f_int = V_p * (∇N * σ^T)
                 % 压应力为负，拉应力为正
-                sigma_yy = -rho * gravity(2) * depth;  % 压应力为负
+                % 注意：gravity(2) 已经是负值（如 [0, -10]），所以直接相乘得到负值
+                sigma_yy = rho * gravity(2) * depth;  % 压应力为负
                 
                 % 水平应力 (σ_xx = K0 * σ_yy) - 压应力为负
                 sigma_xx = K0 * sigma_yy;

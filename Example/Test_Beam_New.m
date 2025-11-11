@@ -94,7 +94,7 @@ Grid = Boundary_Conditions.precompute_boundary_indices(Grid, 3);  % 边界厚度
 
 % 设置左边界条件：固定左边界中间部分（x和y方向都固定为0）
 boundary_coords = [0, 0, particle_region(3), particle_region(4)];  % [xmin, xmax, ymin, ymax]
-Grid = Boundary_Conditions.set_boundary(Grid, 'left', [1, 1], [0, 0], boundary_coords);
+Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'left', [1, 1], [0, 0], boundary_coords);
 fprintf('   边界条件设置完成\n');
 
 %% 6. 显示初始状态并初始化实时动画
@@ -139,20 +139,10 @@ drawnow;
 
 %% 7. 清理输出目录
 fprintf('7. 清理输出目录...\n');
-output_dir = './output';  % 使用上一级的output文件夹
+output_dir = OutputManager.get_case_output_dir(OutputManager.CASE_BEAM);
 
-% 确保输出目录存在
-if ~exist(output_dir, 'dir')
-    mkdir(output_dir);
-end
-
-% 清理输出目录中的所有文件
-files = dir(output_dir);
-for i = 1:length(files)
-    if ~files(i).isdir && ~strcmp(files(i).name, '.') && ~strcmp(files(i).name, '..')
-        delete(fullfile(output_dir, files(i).name));
-    end
-end
+% 清理输出目录
+OutputManager.clean_output_dir(OutputManager.CASE_BEAM, 'keep_structure', true);
 fprintf('   输出目录已清理: %s\n', output_dir);
 
 %% 8. 运行模拟

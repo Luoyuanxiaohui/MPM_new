@@ -22,11 +22,13 @@ addpath(fullfile(current_dir, 'Materials'));
 addpath(fullfile(current_dir, 'DataIO'));
 addpath(fullfile(current_dir, 'Visualization'));
 addpath(fullfile(current_dir, 'PostProcessing'));
+addpath(fullfile(current_dir, 'Projection'));
 addpath(fullfile(current_dir, 'Utilities'));
 addpath(fullfile(current_dir, 'Utilities/ShapeFunctions'));
 addpath(fullfile(current_dir, 'Utilities/Mapping'));
 addpath(fullfile(current_dir, 'Utilities/Boundary'));
 addpath(fullfile(current_dir, 'Example'));
+addpath(fullfile(current_dir, 'Example/SlopeAnalysis'));
 
 % 显示添加的路径
 fprintf('已添加以下路径到MATLAB路径:\n');
@@ -36,11 +38,13 @@ fprintf('  - %s\n', fullfile(current_dir, 'Materials'));
 fprintf('  - %s\n', fullfile(current_dir, 'DataIO'));
 fprintf('  - %s\n', fullfile(current_dir, 'Visualization'));
 fprintf('  - %s\n', fullfile(current_dir, 'PostProcessing'));
+fprintf('  - %s\n', fullfile(current_dir, 'Projection'));
 fprintf('  - %s\n', fullfile(current_dir, 'Utilities'));
 fprintf('  - %s\n', fullfile(current_dir, 'Utilities/ShapeFunctions'));
 fprintf('  - %s\n', fullfile(current_dir, 'Utilities/Mapping'));
 fprintf('  - %s\n', fullfile(current_dir, 'Utilities/Boundary'));
 fprintf('  - %s\n', fullfile(current_dir, 'Example'));
+fprintf('  - %s\n', fullfile(current_dir, 'Example/SlopeAnalysis'));
 fprintf('\n路径设置完成！\n');
 
 % 检查关键文件是否存在
@@ -55,6 +59,8 @@ files_to_check = {
     'Materials/Constitutive_Model_Factory.m',
     'Materials/Material_Parameters.m',
     'Visualization/PlotConfig.m',
+    'Projection/ProjectionScheme.m',
+    'Projection/ProjectionGrid_2D.m',
     'Utilities/ShapeFunctions/ShapeFunction_Base.m',
     'Utilities/ShapeFunctions/Standard_ShapeFunction.m',
     'Utilities/ShapeFunctions/BsplineLinear_ShapeFunction.m',
@@ -69,7 +75,9 @@ files_to_check = {
     'Solvers/MPM_Explicit_Solver_2D.m',
     'PostProcessing/PostProcess_Beam.m',
     'Visualization/Visualizer.m',
-    'Visualization/PlotConfig.m'
+    'Visualization/PlotConfig.m',
+    'Example/SlopeAnalysis/SRF_Analysis.m',
+    'Example/SlopeAnalysis/LEM_Comparison.m'
     };
 
 for i = 1:length(files_to_check)

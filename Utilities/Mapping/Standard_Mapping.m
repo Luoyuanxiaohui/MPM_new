@@ -43,10 +43,11 @@ classdef Standard_Mapping
             particles_num = Particle.particles_num;
 
             % 预计算应力张量 - 直接使用应力向量，避免构建完整张量
+            % 应力格式: [σ_xx, σ_yy, σ_z, σ_xy] (4分量)
             stress_xx = Particle.particle_stress(:, 1);
             stress_yy = Particle.particle_stress(:, 2);
-            stress_z = Particle.particle_stress(:, 3);  % 注意：σ_z现在是第3分量
-            stress_xy = Particle.particle_stress(:, 4);  % σ_xy现在是第4分量
+            stress_z = Particle.particle_stress(:, 3);  % σ_z是第3分量
+            stress_xy = Particle.particle_stress(:, 4);  % σ_xy是第4分量
 
             % zhou(2025)论文第二步
             % 预计算所有质点的有效索引和权重 - 向量化优化
