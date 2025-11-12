@@ -84,11 +84,15 @@ end
 
 %% 6. 获取保存的时间步信息
 fprintf('3. 检测保存的时间步...\n');
-saved_steps = DataManager.get_saved_timesteps(input_dir);
+% 创建HDF5输出管理器来获取保存的时间步
+hdf5_config = struct();
+hdf5_config.output_dir = input_dir;
+hdf5_manager = HDF5OutputManager(hdf5_config);
+saved_steps = hdf5_manager.get_saved_timesteps();
 if isempty(saved_steps)
     error('没有找到保存的时间步数据，请检查模拟是否成功运行');
 end
-save_interval = DataManager.get_save_interval(input_dir);
+save_interval = hdf5_manager.get_save_interval();
 fprintf('   保存间隔: %d 步\n', save_interval);
 fprintf('   保存的时间步: %d 个\n', length(saved_steps));
 fprintf('   时间步范围: %d - %d\n', min(saved_steps), max(saved_steps));
@@ -99,7 +103,11 @@ try
     final_step = max(saved_steps);
 
     % 先加载最终时间步数据
-    final_data = DataManager.load_timestep_data(final_step, input_dir);
+    % 创建HDF5输出管理器来加载数据
+    hdf5_config = struct();
+    hdf5_config.output_dir = input_dir;
+    hdf5_manager = HDF5OutputManager(hdf5_config);
+    final_data = hdf5_manager.load_timestep_data(final_step);
     if isempty(final_data)
         fprintf('   警告: 无法加载最终时间步 %d 的数据\n', final_step);
     else
@@ -119,7 +127,9 @@ try
             field_desc = field_list{i, 2};
 
             try
-                Visualizer.plot_timestep_cloud(final_step, field_name, Grid, input_dir, final_data);
+                % 使用静态可视化管理器绘制云图
+                static_visualizer = StaticVisualizer();
+                static_visualizer.plot_timestep_cloud(final_step, field_name, Grid, input_dir);
                 fprintf('   %s云图绘制完成\n', field_desc);
             catch ME
                 fprintf('   警告: %s云图绘制失败: %s\n', field_desc, ME.message);
@@ -151,7 +161,9 @@ try
 
         try
             fprintf('   正在生成%s动画...\n', field_desc);
-            Visualizer.generate_animation(field_name, Grid, input_dir, 10);
+            % 使用动画生成管理器生成动画
+            animation_generator = AnimationGenerator();
+            animation_generator.generate_animation(field_name, Grid, input_dir, 10);
             fprintf('   %s动画生成完成\n', field_desc);
         catch ME
             fprintf('   警告: %s动画生成失败: %s\n', field_desc, ME.message);
@@ -186,7 +198,9 @@ try
         selected_steps = [];
     end
 
-    Visualizer.plot_neutral_axis_deformation(Grid, Particle, input_dir, selected_steps);
+    % 使用分析可视化管理器绘制中性轴变形曲线
+    analysis_visualizer = AnalysisVisualizer();
+    analysis_visualizer.plot_neutral_axis_deformation(Grid, Particle, input_dir, selected_steps);
     fprintf('   中性轴变形曲线绘制完成\n');
 catch ME
     fprintf('   警告: 无法绘制中性轴变形曲线: %s\n', ME.message);

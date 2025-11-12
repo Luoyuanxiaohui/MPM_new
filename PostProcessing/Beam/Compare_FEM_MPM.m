@@ -85,7 +85,11 @@ if ~exist(mpm_file, 'file')
 end
 
 % 获取MPM最终时间步
-saved_steps = DataManager.get_saved_timesteps(mpm_dir);
+% 创建HDF5输出管理器来获取保存的时间步
+hdf5_config = struct();
+hdf5_config.output_dir = mpm_dir;
+hdf5_manager = HDF5OutputManager(hdf5_config);
+saved_steps = hdf5_manager.get_saved_timesteps();
 if isempty(saved_steps)
     error('没有找到MPM保存的时间步数据');
 end
@@ -94,7 +98,11 @@ final_step = max(saved_steps);
 fprintf('   使用MPM最终时间步: %d\n', final_step);
 
 % 加载MPM最终时间步数据
-mpm_data = DataManager.load_timestep_data(final_step, mpm_dir);
+% 创建HDF5输出管理器来加载数据
+hdf5_config = struct();
+hdf5_config.output_dir = mpm_dir;
+hdf5_manager = HDF5OutputManager(hdf5_config);
+mpm_data = hdf5_manager.load_timestep_data(final_step);
 if isempty(mpm_data)
     error('无法加载MPM最终时间步数据');
 end
@@ -182,7 +190,9 @@ if ~isempty(Results)
                    h5read(mpm_file, '/metadata/grid_limits'));
     Particle = Particle_2D();
     
-    mpm_neutral_axis = Visualizer.calculate_neutral_axis_deformation(...
+    % 使用分析可视化管理器计算中性轴变形
+    analysis_visualizer = AnalysisVisualizer();
+    mpm_neutral_axis = analysis_visualizer.calculate_neutral_axis_deformation(...
         Grid, Particle, mpm_dir, final_step);
     
     if ~isempty(mpm_neutral_axis) && ~isempty(mpm_neutral_axis{1})

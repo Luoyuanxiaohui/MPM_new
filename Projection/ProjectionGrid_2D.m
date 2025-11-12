@@ -54,7 +54,7 @@ classdef ProjectionGrid_2D < Grid_2D
             gridnum_y = floor((grid_limits(4)-grid_limits(3))/projection_grid_size(2));
             
             % 调用父类构造函数
-            obj = obj@Grid_2D(grid_limits, projection_grid_size, gridnum_x, gridnum_y);
+            obj = obj@Grid_2D(projection_grid_size, grid_limits);
             
             % 输出调试信息
             fprintf('创建投影网格: 间距比=%.1f, 网格尺寸=[%.4f, %.4f], 范围=[%.2f, %.2f, %.2f, %.2f]\n', ...

@@ -128,7 +128,9 @@ simulation.projection_scheme = projection_scheme;
 
 %% 8. 显示初始状态
 fprintf('8. 显示初始状态...\n');
-[h_fig, h_ax] = Visualizer.show_initial_state(Grid, Particle);
+% 使用新的静态可视化管理器
+static_visualizer = VisualizerFactory.create_visualizer('static');
+[h_fig, h_ax] = static_visualizer.show_initial_state(Grid, Particle);
 
 % 绘制条形基础位置
 hold on;
@@ -161,15 +163,21 @@ drawnow;
 
 %% 9. 清理输出目录
 fprintf('9. 清理输出目录...\n');
-output_dir = OutputManager.get_case_output_dir(OutputManager.CASE_STRIP_FOOTING);
-OutputManager.clean_output_dir(OutputManager.CASE_STRIP_FOOTING, 'keep_structure', true);
+output_dir = DirectoryManager.get_case_output_dir(DirectoryManager.CASE_STRIP_FOOTING);
+DirectoryManager.clean_output_dir(DirectoryManager.CASE_STRIP_FOOTING, 'keep_structure', true);
 fprintf('   输出目录已清理: %s\n', output_dir);
 
 %% 10. 运行模拟
 fprintf('10. 运行模拟...\n');
 
 % 保存模拟配置
-DataManager.save_simulation_config(simulation, Grid, Particle, output_dir);
+% 创建HDF5输出管理器来保存配置
+hdf5_config = struct();
+hdf5_config.output_dir = output_dir;
+hdf5_config.save_interval = 10;  % 设置保存间隔
+hdf5_config.case_type = DirectoryManager.CASE_STRIP_FOOTING;  % 设置案例类型
+hdf5_manager = HDF5OutputManager(hdf5_config);
+hdf5_manager.save_simulation_config(simulation, Grid, Particle);
 
 % 运行模拟配置
 sim_config.total_time = simulation.target_total_time;

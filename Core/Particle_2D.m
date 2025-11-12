@@ -427,16 +427,19 @@ classdef Particle_2D
         end
 
         %% ## 更新绘图数据方法（用于实时动画优化）
-        function update_plot_data(obj, h_scatter, value, grid_limits)
+        function obj = update_plot_data(obj, h_scatter, value, grid_limits)
             % update_plot_data - 更新绘图数据（用于实时动画优化）
             %
             % 语法:
-            %   obj.update_plot_data(h_scatter, value, grid_limits)
+            %   obj = obj.update_plot_data(h_scatter, value, grid_limits)
             %
             % 输入参数:
             %   h_scatter - scatter图形句柄
             %   value - 要显示的值数组
             %   grid_limits - 网格范围 [xmin, xmax, ymin, ymax]
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
             %
             % 说明:
             %   性能优化：更新现有scatter对象的数据，而不是重新创建
@@ -619,6 +622,64 @@ classdef Particle_2D
             end
         end
 
+        %% # JSON输出方法
+        function print_json(obj, json_path, json_name)
+            % print_json - 输出质点数据到JSON文件
+            %
+            % 语法:
+            %   obj.print_json()
+            %   obj.print_json(json_path)
+            %   obj.print_json(json_path, json_name)
+            %
+            % 输入参数:
+            %   json_path - JSON文件路径 (可选，默认为当前目录)
+            %   json_name - JSON文件名 (可选，默认为'Mp_2D.json')
+            %
+            % 说明:
+            %   将质点的基本参数输出到JSON文件，用于数据交换和后处理
+            if nargin < 2
+                json_path = '.\';
+            end
+            if nargin < 3
+                json_name = 'Mp_2D.json';
+            end
+            
+            % 确保路径以分隔符结尾
+            if ~isempty(json_path) && json_path(end) ~= filesep
+                json_path = [json_path, filesep];
+            end
+            
+            json_file = fullfile(json_path, json_name);
+            
+            % 创建JSON数据结构
+            data = struct();
+            data.Num_Mp = obj.particles_num;
+            data.Points = obj.particles_coord;
+            data.Material = zeros(obj.particles_num, 7);  % 材料信息（参考代码格式）
+            data.Ve = obj.particle_velocity;              % 初始速度
+            data.Stress = obj.particle_stress;            % 初始应力
+            data.Mp_Fxy = zeros(obj.particles_num, 2);    % 边界力（参考代码格式）
+            data.Mass = obj.particle_mass;
+            data.Marker = zeros(obj.particles_num, 1);    % 标记（参考代码格式）
+            data.is_Anti_Locking = zeros(obj.particles_num, 1);  % 反锁定（参考代码格式）
+            data.Tie_Info = zeros(3, 5) - 1;              % 绑定信息（参考代码格式）
+            data.Bond_Pena = 10;                          % 粘结惩罚（参考代码格式）
+            data.Fixed_Vx = zeros(2, 3) - 1;              % 固定边界（参考代码格式）
+            data.Fixed_Vy = zeros(2, 3) - 1;              % 固定边界（参考代码格式）
+            
+            % 将数据编码为JSON字符串
+            json_str = jsonencode(data);
+            
+            % 写入文件
+            fid = fopen(json_file, 'w+');
+            if fid == -1
+                error('无法创建JSON文件: %s', json_file);
+            end
+            fwrite(fid, json_str, 'char');
+            fclose(fid);
+            
+            fprintf('质点数据已输出到: %s\n', json_file);
+        end
 
     end
 

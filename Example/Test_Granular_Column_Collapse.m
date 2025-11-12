@@ -119,7 +119,9 @@ fprintf('   边界条件设置完成 (整个网格底部固定Y方向，质点�
 
 %% 6. 显示初始状态并初始化实时动画
 fprintf('6. 显示初始状态...\n');
-[h_fig, h_ax] = Visualizer.show_initial_state(Grid, Particle);
+% 使用新的静态可视化管理器
+static_visualizer = VisualizerFactory.create_visualizer('static');
+[h_fig, h_ax] = static_visualizer.show_initial_state(Grid, Particle);
 
 % 初始化实时动画
 fprintf('   初始化实时动画...\n');
@@ -160,17 +162,23 @@ drawnow;
 
 %% 7. 清理输出目录
 fprintf('7. 清理输出目录...\n');
-output_dir = OutputManager.get_case_output_dir('granular');
+output_dir = DirectoryManager.get_case_output_dir(DirectoryManager.CASE_GRANULAR);
 
 % 清理输出目录
-OutputManager.clean_output_dir('granular', 'keep_structure', true);
+DirectoryManager.clean_output_dir(DirectoryManager.CASE_GRANULAR, 'keep_structure', true);
 fprintf('   输出目录已清理: %s\n', output_dir);
 
 %% 8. 运行模拟
 fprintf('8. 运行模拟...\n');
 
 % 保存模拟配置
-DataManager.save_simulation_config(simulation, Grid, Particle, output_dir);
+% 创建HDF5输出管理器来保存配置
+hdf5_config = struct();
+hdf5_config.output_dir = output_dir;
+hdf5_config.save_interval = 100;  % 设置保存间隔
+hdf5_config.case_type = DirectoryManager.CASE_GRANULAR;  % 设置案例类型
+hdf5_manager = HDF5OutputManager(hdf5_config);
+hdf5_manager.save_simulation_config(simulation, Grid, Particle);
 
 % 运行模拟（基于总时间控制）
 % 使用配置结构体简化参数传递

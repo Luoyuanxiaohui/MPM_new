@@ -389,5 +389,62 @@ classdef Grid_2D
             obj.damping_coefficient = damping_value;
         end
 
+        %% # JSON输出方法
+        function print_json(obj, json_path, json_name)
+            % print_json - 输出网格数据到JSON文件
+            %
+            % 语法:
+            %   obj.print_json()
+            %   obj.print_json(json_path)
+            %   obj.print_json(json_path, json_name)
+            %
+            % 输入参数:
+            %   json_path - JSON文件路径 (可选，默认为当前目录)
+            %   json_name - JSON文件名 (可选，默认为'Grid_2D.json')
+            %
+            % 说明:
+            %   将网格的基本参数输出到JSON文件，用于数据交换和后处理
+            if nargin < 2
+                json_path = '.\';
+            end
+            if nargin < 3
+                json_name = 'Grid_2D.json';
+            end
+            
+            % 确保路径以分隔符结尾
+            if ~isempty(json_path) && json_path(end) ~= filesep
+                json_path = [json_path, filesep];
+            end
+            
+            json_file = fullfile(json_path, json_name);
+            
+            % 创建JSON数据结构
+            data = struct();
+            data.total_time = 0;  % 总时间（参考代码格式）
+            data.dtime = 1e-4;    % 时间步长（参考代码格式）
+            data.gravity = [0, -10];  % 重力（参考代码格式）
+            data.damping = obj.damping_coefficient;
+            data.region = obj.grid_limits;
+            data.dxy = obj.grid_size;
+            data.Kernel_Type = 'Bspline2';  % 默认核函数类型
+            data.Trans_Type = 'APIC';       % 默认传输类型
+            data.Fixed_Vx = [-1, -1, -1];   % 固定边界（参考代码格式）
+            data.Fixed_Vy = [-1, -1, -1];   % 固定边界（参考代码格式）
+            data.dx_ratio = 2;              % 网格比例（参考代码格式）
+            
+            % 将数据编码为JSON字符串
+            json_str = jsonencode(data);
+            
+            % 写入文件
+            fid = fopen(json_file, 'w+');
+            if fid == -1
+                error('无法创建JSON文件: %s', json_file);
+            end
+            fwrite(fid, json_str, 'char');
+            fclose(fid);
+            
+            fprintf('网格数据已输出到: %s\n', json_file);
+        end
+
     end
 end

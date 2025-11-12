@@ -1,6 +1,7 @@
 % 梁模型测试脚本
 % 实现MPM梁模型的完整测试流程
 % 包括网格创建、质点生成、材料设置、边界条件、实时动画和模拟运行
+% 每次实现了新功能的测试案例
 %
 % 作者: Zi-Qi Luo
 % 学校: 南京大学
@@ -65,7 +66,7 @@ fprintf('   投影方案已配置: enabled=%s, gamma_ratio=%.1f\n', ...
 fprintf('4. 创建模拟控制器...\n');
 simulation = MPM_Simulation();
 simulation.dtime = 4e-4;                  % 时间步长
-simulation.target_total_time = 20;        % 目标总时间
+simulation.target_total_time = 0.1;        % 目标总时间
 simulation.gravity = [0, -9.8];           % 重力加速度
 simulation.boundary_type = 'fixed';       % 边界类型（固定边界）
 simulation.solver_type = 'explicit';      % 求解器类型
@@ -99,7 +100,9 @@ fprintf('   边界条件设置完成\n');
 
 %% 6. 显示初始状态并初始化实时动画
 fprintf('6. 显示初始状态...\n');
-[h_fig, h_ax] = Visualizer.show_initial_state(Grid, Particle);
+% 使用新的静态可视化管理器
+static_visualizer = VisualizerFactory.create_visualizer('static');
+[h_fig, h_ax] = static_visualizer.show_initial_state(Grid, Particle);
 
 % 初始化实时动画
 fprintf('   初始化实时动画...\n');
@@ -139,17 +142,23 @@ drawnow;
 
 %% 7. 清理输出目录
 fprintf('7. 清理输出目录...\n');
-output_dir = OutputManager.get_case_output_dir(OutputManager.CASE_BEAM);
+output_dir = DirectoryManager.get_case_output_dir(DirectoryManager.CASE_BEAM);
 
 % 清理输出目录
-OutputManager.clean_output_dir(OutputManager.CASE_BEAM, 'keep_structure', true);
+DirectoryManager.clean_output_dir(DirectoryManager.CASE_BEAM, 'keep_structure', true);
 fprintf('   输出目录已清理: %s\n', output_dir);
 
 %% 8. 运行模拟
 fprintf('8. 运行模拟...\n');
 
 % 保存模拟配置
-DataManager.save_simulation_config(simulation, Grid, Particle, output_dir);
+% 创建HDF5输出管理器来保存配置
+hdf5_config = struct();
+hdf5_config.output_dir = output_dir;
+hdf5_config.save_interval = 100;  % 设置保存间隔
+hdf5_config.case_type = DirectoryManager.CASE_BEAM;  % 设置案例类型
+hdf5_manager = HDF5OutputManager(hdf5_config);
+hdf5_manager.save_simulation_config(simulation, Grid, Particle);
 
 % 运行模拟（基于总时间控制）
 % 使用配置结构体简化参数传递
@@ -170,7 +179,5 @@ sim_config.output_dir = output_dir;
 fprintf('9. 模拟完成:\n');
 
 fprintf('\n=== 梁模型模拟完成 ===\n');
-fprintf('模拟数据已保存到 ./output 目录中\n');
-fprintf('如需后处理，请运行: PostProcess_Beam()\n');
 
 end

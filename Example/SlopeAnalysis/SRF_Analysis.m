@@ -218,7 +218,9 @@ classdef SRF_Analysis
                     Particle, simulation.gravity, material, 'K0', K0);
                 
                 % 创建实时动画窗口
-                [h_fig, h_ax] = Visualizer.show_initial_state(Grid, Particle);
+                % 使用新的静态可视化管理器
+                static_visualizer = VisualizerFactory.create_visualizer('static');
+                [h_fig, h_ax] = static_visualizer.show_initial_state(Grid, Particle);
                 hold on;
                 plot(slope_points(:,1), slope_points(:,2), 'r-', 'LineWidth', 2);
                 plot([slope_points(end,1), slope_points(1,1)], [slope_points(end,2), slope_points(1,2)], 'r-', 'LineWidth', 2);

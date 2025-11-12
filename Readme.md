@@ -172,7 +172,13 @@ MPM_Simulation/
 │   ├── PostProcess_Beam.m
 │   └── Compare_FEM_MPM.m
 ├── Visualization/          # 可视化
-    └── Visualizer.m
+    ├── PlotConfig.m
+    ├── VisualizerBase.m
+    ├── VisualizerFactory.m
+    ├── RealtimeAnimationManager.m
+    ├── StaticVisualizer.m
+    ├── AnalysisVisualizer.m
+    └── AnimationGenerator.m
 
 ```
 

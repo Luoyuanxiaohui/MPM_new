@@ -65,7 +65,7 @@ fx_all = Xp_all - base_all;
 shape_function_time = toc(tic_shape);
 
 % 记录形函数计算时间到性能统计
-solver.performance_stats.ShapeFunction = solver.performance_stats.ShapeFunction + shape_function_time;
+solver.performance_manager = solver.performance_manager.update_performance_stats('ShapeFunction', shape_function_time);
 
 %% 3. 使用工厂创建映射策略
 mapping_strategy = Mapping_Factory.create_mapping(mapping_type);
@@ -77,7 +77,7 @@ mapping_strategy = Mapping_Factory.create_mapping(mapping_type);
     solver.gravity, solver.dtime, shape_func);
 
 % 记录P2G映射时间到性能统计
-solver.performance_stats.P2G = solver.performance_stats.P2G + p2g_time;
+solver.performance_manager = solver.performance_manager.update_performance_stats('P2G', p2g_time);
 
 % 在动量求解前应用位移增量边界条件（P2G阶段）
 tic_boundary = tic;
@@ -89,7 +89,7 @@ if ~strcmp(solver.boundary_type, 'none')
 end
 
 boundary_time = toc(tic_boundary);
-solver.performance_stats.Boundary = solver.performance_stats.Boundary + boundary_time;
+solver.performance_manager = solver.performance_manager.update_performance_stats('Boundary', boundary_time);
 
 %% 5. 求解动量方程（包含阻尼）
 [Grid, Particle] = MPM_Solve_Momentum(Grid, Particle, solver.dtime);
@@ -103,14 +103,14 @@ if ~strcmp(solver.boundary_type, 'none')
 end
 
 velocity_boundary_time = toc(tic_velocity_boundary);
-solver.performance_stats.Boundary = solver.performance_stats.Boundary + velocity_boundary_time;
+solver.performance_manager = solver.performance_manager.update_performance_stats('Boundary', velocity_boundary_time);
 
 %% 6. G2P映射（使用中间速度）
 [Particle, g2p_time] = mapping_strategy.grid_to_particle(Grid, Particle, ...
     weight_table, weight_gradient_table, base_all, Xp_all, solver.dtime, shape_func);
 
 % 记录G2P映射时间到性能统计
-solver.performance_stats.G2P = solver.performance_stats.G2P + g2p_time;
+solver.performance_manager = solver.performance_manager.update_performance_stats('G2P', g2p_time);
 
 %% 7. 本构模型计算 - 使用直接应力更新（避免重复计算）
 tic_constitutive = tic;
@@ -145,7 +145,7 @@ end
 Particle = Particle.update_stress_direct(modified_strain_increment);
 
 constitutive_time = toc(tic_constitutive);
-solver.performance_stats.Constitutive = solver.performance_stats.Constitutive + constitutive_time;
+solver.performance_manager = solver.performance_manager.update_performance_stats('Constitutive', constitutive_time);
 
 %% 9. 更新求解器状态
 solver.current_step = solver.current_step + 1;

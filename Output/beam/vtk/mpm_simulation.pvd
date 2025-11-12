@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<VTKFile type="Collection" version="0.1" byte_order="LittleEndian" compressor="vtkZLibDataCompressor">
+  <Collection>
+    <DataSet timestep="0.400000" group="" part="0" file="mpm_1.vtu"/>
+    <DataSet timestep="0.800000" group="" part="0" file="mpm_2.vtu"/>
+  </Collection>
+</VTKFile>

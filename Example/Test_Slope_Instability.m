@@ -150,7 +150,9 @@ fprintf('   地应力平衡完成\n');
 
 %% 8. 显示初始状态
 fprintf('8. 显示初始状态...\n');
-[h_fig, h_ax] = Visualizer.show_initial_state(Grid, Particle);
+% 使用新的静态可视化管理器
+static_visualizer = VisualizerFactory.create_visualizer('static');
+[h_fig, h_ax] = static_visualizer.show_initial_state(Grid, Particle);
 hold on;
 
 % 绘制边坡轮廓
@@ -183,17 +185,23 @@ drawnow;
 
 %% 9. 清理输出目录
 fprintf('9. 清理输出目录...\n');
-output_dir = OutputManager.get_case_output_dir(OutputManager.CASE_SLOPE_INSTABILITY);
+output_dir = DirectoryManager.get_case_output_dir(DirectoryManager.CASE_SLOPE_INSTABILITY);
 
 % 清理输出目录
-OutputManager.clean_output_dir(OutputManager.CASE_SLOPE_INSTABILITY, 'keep_structure', true);
+DirectoryManager.clean_output_dir(DirectoryManager.CASE_SLOPE_INSTABILITY, 'keep_structure', true);
 fprintf('   输出目录已清理: %s\n', output_dir);
 
 %% 10. 运行模拟
 fprintf('10. 运行模拟...\n');
 
 % 保存模拟配置
-DataManager.save_simulation_config(simulation, Grid, Particle, output_dir);
+% 创建HDF5输出管理器来保存配置
+hdf5_config = struct();
+hdf5_config.output_dir = output_dir;
+hdf5_config.save_interval = 500;  % 设置保存间隔
+hdf5_config.case_type = DirectoryManager.CASE_SLOPE_INSTABILITY;  % 设置案例类型
+hdf5_manager = HDF5OutputManager(hdf5_config);
+hdf5_manager.save_simulation_config(simulation, Grid, Particle);
 
 % 运行模拟配置
 sim_config.total_time = simulation.target_total_time;
@@ -225,7 +233,13 @@ fprintf('12. 绘制最终YY方向应力云图...\n');
 
 % 加载最终时间步数据
 final_step = simulation.current_step;
-data = DataManager.load_timestep_data(final_step, output_dir);
+% 创建HDF5输出管理器来加载数据
+hdf5_config = struct();
+hdf5_config.output_dir = output_dir;
+hdf5_config.save_interval = 500;  % 设置保存间隔
+hdf5_config.case_type = DirectoryManager.CASE_SLOPE_INSTABILITY;  % 设置案例类型
+hdf5_manager = HDF5OutputManager(hdf5_config);
+data = hdf5_manager.load_timestep_data(final_step);
 
 if ~isempty(data)
     % 绘制最终YY方向应力云图
@@ -259,7 +273,9 @@ end
 
 %% 13. 生成YY方向应变动画
 fprintf('13. 生成YY方向应变动画...\n');
-Visualizer.generate_animation('stress_yy', Grid, output_dir, 10);
+% 使用新的动画生成器
+animation_generator = VisualizerFactory.create_visualizer('animation');
+animation_generator.generate_animation('stress_yy', Grid, output_dir, 10);
 
 fprintf('\n=== 边坡失稳模拟分析完成 ===\n');
 fprintf('输出文件:\n');
