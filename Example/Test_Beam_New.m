@@ -19,7 +19,7 @@ parent_dir = fileparts(current_dir);
 addpath(parent_dir);
 setup_paths();
 
-fprintf('=== 使用新的MPM类结构测试梁模型 ===\n\n');
+fprintf('=== 测试梁模型 ===\n\n');
 
 %% 1. 创建网格
 fprintf('1. 创建网格...\n');
