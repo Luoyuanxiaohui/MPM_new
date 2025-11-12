@@ -14,6 +14,7 @@ classdef OutputManagerBase
         save_interval        % 保存间隔
         directory_manager    % 目录管理器引用
         case_type            % 案例类型
+        output_quantities    % 输出物理量配置
     end
     
     methods
@@ -31,6 +32,23 @@ classdef OutputManagerBase
                 obj.output_dir = config.output_dir;
                 obj.save_interval = config.save_interval;
                 obj.case_type = config.case_type;
+                
+                % 设置输出物理量配置
+                if isfield(config, 'output_quantities')
+                    obj.output_quantities = config.output_quantities;
+                else
+                    % 默认输出所有物理量
+                    obj.output_quantities = struct();
+                    obj.output_quantities.velocity = true;
+                    obj.output_quantities.stress_xx = true;
+                    obj.output_quantities.stress_yy = true;
+                    obj.output_quantities.stress_xy = true;
+                    obj.output_quantities.pressure = true;
+                    obj.output_quantities.density = true;
+                    obj.output_quantities.equivalent_plastic_strain = true;
+                    obj.output_quantities.shear_stress = true;
+                    obj.output_quantities.vertical_stress = true;
+                end
                 
                 % 初始化目录管理器
                 obj.directory_manager = DirectoryManager();

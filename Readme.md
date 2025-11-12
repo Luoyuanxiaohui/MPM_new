@@ -56,6 +56,8 @@ Test_Beam_New();
 - ✅ **映射工厂**: 统一管理映射策略创建  
 - ✅ **形函数工厂**: 统一管理形函数创建
 - ✅ **材料工厂**: 统一管理材料模型创建
+- ✅ **输出管理器工厂**: 统一管理输出格式
+- ✅ **可视化工厂**: 统一管理可视化类型
 
 ## 形函数系统
 
@@ -74,6 +76,25 @@ Test_Beam_New();
 - ✅ **权重归一化**: 所有节点权重和=1.0
 - ✅ **梯度连续性**: 梯度计算正确连续
 - ✅ **坐标转换**: 与参考代码一致
+
+## 性能优化状态
+
+### 当前性能瓶颈分析
+根据性能报告，主要计算时间分布：
+- **P2G映射**: 50.6% - 主要优化目标
+- **G2P映射**: 32.1% - 内存访问优化
+- **形函数计算**: 4.3% - 预计算优化
+
+### 已实施的优化
+- ✅ 向量化映射操作
+- ✅ 预计算形函数权重
+- ✅ 内存预分配优化
+- ✅ 边界检查代码复用
+
+### 计划优化
+- 🔄 更高效的向量化P2G映射
+- 🔄 G2P内存访问模式优化
+- 🔄 形函数查找表预计算
 
 ## 使用方法
 
@@ -151,7 +172,7 @@ MPM_Simulation/
 │   ├── Constitutive_Model_Base.m
 │   ├── Constitutive_Model_Factory.m
 │   ├── Elastic_Model.m
-│   └── Elastoplastic_Model.m
+│   └── MohrCoulomb_Model.m
 ├── Utilities/              # 工具类
 │   ├── ShapeFunctions/     # 形函数系统
 │   │   ├── ShapeFunction_Base.m
@@ -166,20 +187,32 @@ MPM_Simulation/
 │   │   └── APIC_Mapping.m
 │   └── Boundary/           # 边界条件
 │       └── Boundary_Conditions.m
+├── DataIO/                 # 数据输入输出
+│   ├── OutputManagerBase.m
+│   ├── OutputManagerFactory.m
+│   ├── HDF5OutputManager.m
+│   ├── VTKOutputManager.m
+│   ├── JSONOutputManager.m
+│   └── MATOutputManager.m
 ├── Example/                # 示例
-│   └── Test_Beam_New.m
+│   ├── Test_Beam_New.m
+│   ├── Test_Slope_Stability.m
+│   └── SlopeAnalysis/
 ├── PostProcessing/         # 后处理
 │   ├── PostProcess_Beam.m
 │   └── Compare_FEM_MPM.m
 ├── Visualization/          # 可视化
-    ├── PlotConfig.m
-    ├── VisualizerBase.m
-    ├── VisualizerFactory.m
-    ├── RealtimeAnimationManager.m
-    ├── StaticVisualizer.m
-    ├── AnalysisVisualizer.m
-    └── AnimationGenerator.m
-
+│   ├── PlotConfig.m
+│   ├── VisualizerBase.m
+│   ├── VisualizerFactory.m
+│   ├── RealtimeAnimationManager.m
+│   ├── StaticVisualizer.m
+│   ├── AnalysisVisualizer.m
+│   └── AnimationGenerator.m
+└── Documentation/          # 文档
+    ├── Creating_New_Case_Guide.md
+    ├── Projection_Scheme_Usage.md
+    └── Slope_Case_Usage.md
 ```
 
 ## 技术特点
@@ -190,6 +223,7 @@ MPM_Simulation/
 4. **多种形函数支持**: 从线性到高阶形函数，满足不同精度需求
 5. **完整MPM流程**: 包含质点到网格、网格更新、网格到质点的完整流程
 6. **验证工具**: 内置形函数验证和FEM对比工具
+7. **性能优化**: 向量化计算和内存预分配
 
 ## 运行要求
 - MATLAB R2020a 或更高版本
@@ -200,7 +234,29 @@ MPM_Simulation/
 - ✅ 多种形函数实现和验证
 - ✅ 性能分析和优化
 - ✅ FEM对比验证框架
-- 🔄 APIC映射优化调试
+- ✅ 工厂模式重构
+- 🔄 性能优化实施
+- 🔄 Taichi迁移准备
+
+## 下一步计划
+
+### 阶段1: MATLAB性能优化 (当前)
+1. **P2G映射优化** - 向量化操作，减少50.6%时间占比
+2. **G2P映射优化** - 内存访问模式优化，减少32.1%时间占比  
+3. **形函数预计算** - 查找表优化，减少4.3%时间占比
+4. **错误处理增强** - 关键操作详细错误信息
+5. **内存管理优化** - 大型模拟内存使用优化
+6. **配置验证** - 输入参数验证机制
+
+### 阶段2: Taichi迁移准备
+1. **数据接口标准化** - JSON格式前处理输出
+2. **模块化重构** - 便于Taichi移植
+3. **性能基准测试** - 建立性能对比基准
+
+### 阶段3: Taichi实现
+1. **核心算法移植** - P2G/G2P映射到Taichi
+2. **性能优化** - 利用Taichi并行计算能力
+3. **前后处理集成** - MATLAB前处理 + Taichi计算 + ParaView后处理
 
 ## 贡献指南
 欢迎提交问题和改进建议！主要关注：
@@ -208,3 +264,4 @@ MPM_Simulation/
 2. 映射策略的优化
 3. 性能提升
 4. 新功能扩展
+5. Taichi迁移支持

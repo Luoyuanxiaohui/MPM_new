@@ -132,7 +132,6 @@ Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'left', [1, 0], [0, 0
 right_coords = [slope_max_x, slope_max_x, slope_min_y, slope_max_y];
 Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'right', [1, 0], [0, 0], right_coords);
 
-
 fprintf('   边界条件设置完成\n');
 
 %% 7. 应用K0地应力平衡
@@ -212,8 +211,8 @@ sim_config.enable_realtime_animation = true; % 启用实时动画
 sim_config.h_fig = h_fig;
 sim_config.h_ax = h_ax;
 sim_config.output_dir = output_dir;
-sim_config.enable_vtk_output = true;  % 启用VTK输出
-sim_config.vtk_save_interval = 1000;  % VTK保存间隔
+sim_config.enable_vtk_output = false;  % 禁用VTK输出（保持HDF5输出）
+sim_config.hdf5_save_interval = 500;   % HDF5保存间隔
 
 % 设置YY方向应力云图显示
 sim_config.field_to_plot = 'stress_yy'; % 显示YY方向应力
@@ -228,8 +227,8 @@ fprintf('模拟数据已保存到 ./output_slope_instability 目录中\n');
 fprintf('总模拟时间: %.3f s \n', simulation.target_total_time);
 fprintf('总时间步数: %d 步\n', simulation.current_step);
 
-%% 12. 后处理 - 绘制最终YY方向应力云图
-fprintf('12. 绘制最终YY方向应力云图...\n');
+%% 12. 后处理 - 绘制垂直方向应力和塑性应变云图
+fprintf('12. 绘制垂直方向应力和塑性应变云图...\n');
 
 % 加载最终时间步数据
 final_step = simulation.current_step;
@@ -242,8 +241,24 @@ hdf5_manager = HDF5OutputManager(hdf5_config);
 data = hdf5_manager.load_timestep_data(final_step);
 
 if ~isempty(data)
-    % 绘制最终YY方向应力云图
-    [h_fig_final, h_ax_final] = PlotConfig.create_figure();
+    % 计算等效塑性应变 (von Mises等效塑性应变)
+    % 等效塑性应变 = sqrt(2/3 * (ε_p_xx² + ε_p_yy² + ε_p_xy² + ε_p_z²))
+    plastic_strain_xx = data.particle_plastic_strain(:, 1);
+    plastic_strain_yy = data.particle_plastic_strain(:, 2);
+    plastic_strain_xy = data.particle_plastic_strain(:, 3);
+    plastic_strain_z = data.particle_plastic_strain(:, 4);
+    
+    equivalent_plastic_strain = sqrt(2/3 * (plastic_strain_xx.^2 + plastic_strain_yy.^2 + ...
+                                           plastic_strain_xy.^2 + plastic_strain_z.^2));
+    
+    % 创建临时Particle对象用于显示云图
+    temp_particle = Particle_2D();
+    temp_particle.particles_coord = data.particles_coord;
+    temp_particle.particle_stress = data.particle_stress;
+    temp_particle.particle_plastic_strain = data.particle_plastic_strain;
+    
+    % 绘制垂直方向应力云图
+    [h_fig_stress, h_ax_stress] = PlotConfig.create_figure();
     
     % 显示网格和边界条件
     Grid.show_grid();
@@ -254,33 +269,56 @@ if ~isempty(data)
     plot(slope_points(:,1), slope_points(:,2), 'r-', 'LineWidth', 2);
     plot([slope_points(end,1), slope_points(1,1)], [slope_points(end,2), slope_points(1,2)], 'r-', 'LineWidth', 2);
     
-    % 创建临时Particle对象用于显示云图
-    temp_particle = Particle_2D();
-    temp_particle.particles_coord = data.particles_coord;
-    temp_particle.particle_stress = data.particle_stress;
-    
     % 显示YY方向应力云图
-    h_particles = temp_particle.show_value(data.particle_stress(:, 2), Grid.grid_limits);
-    PlotConfig.apply_colormap(h_ax_final);
+    h_particles_stress = temp_particle.show_value(data.particle_stress(:, 2), Grid.grid_limits);
+    PlotConfig.apply_colormap(h_ax_stress);
     colorbar;
     
-    title(sprintf('边坡失稳最终状态 - YY方向应力 (Step: %d, Time: %.2fs)', final_step, data.time));
+    title(sprintf('边坡失稳最终状态 - 垂直方向应力 (Step: %d, Time: %.2fs)', final_step, data.time));
+    xlabel('X (m)'); ylabel('Y (m)');
     
-    % 保存最终云图
-    saveas(gcf, sprintf('%s/final_stress_yy_cloud.png', output_dir));
-    fprintf('   最终YY方向应力云图已保存: %s/final_stress_yy_cloud.png\n', output_dir);
+    % 保存垂直方向应力云图
+    saveas(gcf, sprintf('%s/final_vertical_stress_cloud.png', output_dir));
+    fprintf('   最终垂直方向应力云图已保存: %s/final_vertical_stress_cloud.png\n', output_dir);
+    
+    % 绘制等效塑性应变云图
+    [h_fig_plastic, h_ax_plastic] = PlotConfig.create_figure();
+    
+    % 显示网格和边界条件
+    Grid.show_grid();
+    Grid.show_boundary();
+    hold on;
+    
+    % 绘制边坡轮廓
+    plot(slope_points(:,1), slope_points(:,2), 'r-', 'LineWidth', 2);
+    plot([slope_points(end,1), slope_points(1,1)], [slope_points(end,2), slope_points(1,2)], 'r-', 'LineWidth', 2);
+    
+    % 显示等效塑性应变云图
+    h_particles_plastic = temp_particle.show_value(equivalent_plastic_strain, Grid.grid_limits);
+    PlotConfig.apply_colormap(h_ax_plastic);
+    colorbar;
+    
+    title(sprintf('边坡失稳最终状态 - 等效塑性应变 (Step: %d, Time: %.2fs)', final_step, data.time));
+    xlabel('X (m)'); ylabel('Y (m)');
+    
+    % 保存等效塑性应变云图
+    saveas(gcf, sprintf('%s/final_equivalent_plastic_strain_cloud.png', output_dir));
+    fprintf('   最终等效塑性应变云图已保存: %s/final_equivalent_plastic_strain_cloud.png\n', output_dir);
 end
 
-%% 13. 生成YY方向应变动画
-fprintf('13. 生成YY方向应变动画...\n');
+%% 13. 生成垂直方向应力和塑性应变动画
+fprintf('13. 生成垂直方向应力和塑性应变动画...\n');
 % 使用新的动画生成器
 animation_generator = VisualizerFactory.create_visualizer('animation');
 animation_generator.generate_animation('stress_yy', Grid, output_dir, 10);
+animation_generator.generate_animation('plastic_strain', Grid, output_dir, 10);
 
 fprintf('\n=== 边坡失稳模拟分析完成 ===\n');
 fprintf('输出文件:\n');
 fprintf('  模拟数据: ./output_slope_instability/mpm_simulation.h5\n');
-fprintf('  最终YY方向应力云图: ./output_slope_instability/final_stress_yy_cloud.png\n');
-fprintf('  YY方向应变动画: ./output_slope_instability/after_processing/animations/animation_stress_yy.gif\n');
+fprintf('  最终垂直方向应力云图: ./output_slope_instability/final_vertical_stress_cloud.png\n');
+fprintf('  最终等效塑性应变云图: ./output_slope_instability/final_equivalent_plastic_strain_cloud.png\n');
+fprintf('  垂直方向应变动画: ./output_slope_instability/after_processing/animations/animation_stress_yy.gif\n');
+fprintf('  塑性应变动画: ./output_slope_instability/after_processing/animations/animation_plastic_strain.gif\n');
 
 end

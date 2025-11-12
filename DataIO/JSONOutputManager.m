@@ -87,14 +87,45 @@ classdef JSONOutputManager < OutputManagerBase
             % 质点坐标
             json_data.particles_coord = Particle.particles_coord;
             
-            % 质点速度
-            json_data.particle_velocity = Particle.particle_velocity;
+            % 根据配置保存物理量
+            if obj.output_quantities.velocity
+                json_data.particle_velocity = Particle.particle_velocity;
+            end
             
-            % 质点应力
-            json_data.particle_stress = Particle.particle_stress;
+            if obj.output_quantities.stress_xx || obj.output_quantities.stress_yy || obj.output_quantities.stress_xy
+                json_data.particle_stress = Particle.particle_stress;
+            end
             
-            % 质点应变
             json_data.particle_strain = Particle.particle_strain;
+            
+            % 等效塑性应变
+            if obj.output_quantities.equivalent_plastic_strain
+                % 计算等效塑性应变 (von Mises等效塑性应变)
+                plastic_strain = Particle.particle_plastic_strain;
+                if ~isempty(plastic_strain)
+                    plastic_strain_xx = plastic_strain(:, 1);
+                    plastic_strain_yy = plastic_strain(:, 2);
+                    plastic_strain_xy = plastic_strain(:, 3);
+                    plastic_strain_z = plastic_strain(:, 4);
+                    
+                    json_data.equivalent_plastic_strain = sqrt(2/3 * (plastic_strain_xx.^2 + plastic_strain_yy.^2 + ...
+                                                                     plastic_strain_xy.^2 + plastic_strain_z.^2));
+                end
+            end
+            
+            % 剪应力 (σ_xy)
+            if obj.output_quantities.shear_stress
+                if size(Particle.particle_stress, 2) >= 4
+                    json_data.shear_stress = Particle.particle_stress(:, 4);
+                else
+                    json_data.shear_stress = zeros(Particle.particles_num, 1);
+                end
+            end
+            
+            % 垂直应力 (σ_yy)
+            if obj.output_quantities.vertical_stress
+                json_data.vertical_stress = Particle.particle_stress(:, 2);
+            end
             
             % 网格信息
             json_data.grid_limits = Grid.grid_limits;

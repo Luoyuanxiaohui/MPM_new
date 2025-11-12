@@ -32,7 +32,7 @@ fprintf('   网格创建完成: %d x %d 网格节点\n', Grid.gridnum_x+1, Grid.
 
 %% 2. 创建质点 (颗粒柱 - 基于论文参数)
 fprintf('2. 创建质点...\n');
-particles_per_cell = 1;              % 每个网格单元4个质点
+particles_per_cell = 1;              % 每个网格单元1个质点
 
 % 颗粒柱几何参数 (论文: 高度0.1m, 宽度0.2m)
 column_width = 0.2;                   % 0.2m宽度
@@ -61,8 +61,8 @@ E = E * 1000;              % kPa → Pa
 coh = coh * 1000;          % kPa → Pa
 rho = unit_weight * 1000 / 10;  % 单位重量 → 密度 [kg/m³]
 
-% 使用弹性材料
-material = Material_Parameters.create_mohrcoulomb(E, nu, rho, phi, dia, coh);  % Mohr-Coulomb材料
+% 使用Mohr-Coulomb材料
+material = Material_Parameters.create_mohrcoulomb(E, nu, rho, phi, dia, coh);
 
 % 设置材料参数
 Particle = Particle.set_material_parameters(material);
@@ -81,7 +81,7 @@ simulation.boundary_type = 'fixed';       % 边界类型（固定边界）
 simulation.solver_type = 'explicit';      % 求解器类型
 Grid.damping_coefficient = 0.9;           % 人工阻尼系数
 simulation.mapping_type = 'apic';         % 映射策略类型
-simulation.enable_CFL = true;            % 禁用CFL条件 (使用固定时间步长)
+simulation.enable_CFL = true;            % 启用CFL条件
 simulation.CFL_number = 0.3;              % CFL数
 simulation.cfl_output_interval = 0;       % CFL信息输出间隔
 fprintf('   模拟控制器创建完成\n');
@@ -106,12 +106,10 @@ fprintf('5. 设置边界条件...\n');
 Grid = Boundary_Conditions.precompute_boundary_indices(Grid, 3);  % 边界厚度3个网格单元
 
 % 设置底部边界条件：整个网格底部固定Y方向
-% 底部边界：Y方向固定为0，X方向自由
 boundary_coords = [particle_region(1), Grid.grid_limits(2), particle_region(3), particle_region(3)+0.01];  % 整个网格底部边界
 Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'bottom', [0, 1], [0, 0], boundary_coords);
 
 % 设置左侧边界条件：质点区域左侧固定X方向
-% 左侧边界：X方向固定为0，Y方向自由
 boundary_coords = [particle_region(1), particle_region(1)+0.01, particle_region(3), particle_region(4)];  % 质点区域左侧边界
 Grid = Boundary_Conditions.set_displacement_boundary(Grid, 'left', [1, 0], [0, 0], boundary_coords);
 
@@ -192,6 +190,8 @@ sim_config.h_fig = h_fig;
 sim_config.h_ax = h_ax;
 sim_config.particle_region = particle_region;  % 传递初始质点区域
 sim_config.output_dir = output_dir;
+sim_config.enable_vtk_output = false;  % 禁用VTK输出（保持HDF5输出）
+sim_config.hdf5_save_interval = 100;   % HDF5保存间隔
 
 [simulation, Grid, Particle] = simulation.solve(Grid, Particle, sim_config);
 

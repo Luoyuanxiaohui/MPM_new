@@ -242,30 +242,36 @@ classdef VTKOutputManager < OutputManagerBase
 
                 % 写入应力数据
                 if isfield(data, 'sig') && ~isempty(data.sig)
-                    fprintf(fid, 'SCALARS stress_xx float 1\n');
-                    fprintf(fid, 'LOOKUP_TABLE default\n');
-                    for i = 1:num_points
-                        fprintf(fid, '%.6f\n', data.sig(i,1));
+                    if obj.output_quantities.stress_xx
+                        fprintf(fid, 'SCALARS stress_xx float 1\n');
+                        fprintf(fid, 'LOOKUP_TABLE default\n');
+                        for i = 1:num_points
+                            fprintf(fid, '%.6f\n', data.sig(i,1));
+                        end
+                        fprintf(fid, '\n');
                     end
-                    fprintf(fid, '\n');
 
-                    fprintf(fid, 'SCALARS stress_yy float 1\n');
-                    fprintf(fid, 'LOOKUP_TABLE default\n');
-                    for i = 1:num_points
-                        fprintf(fid, '%.6f\n', data.sig(i,2));
+                    if obj.output_quantities.stress_yy
+                        fprintf(fid, 'SCALARS stress_yy float 1\n');
+                        fprintf(fid, 'LOOKUP_TABLE default\n');
+                        for i = 1:num_points
+                            fprintf(fid, '%.6f\n', data.sig(i,2));
+                        end
+                        fprintf(fid, '\n');
                     end
-                    fprintf(fid, '\n');
 
-                    fprintf(fid, 'SCALARS stress_xy float 1\n');
-                    fprintf(fid, 'LOOKUP_TABLE default\n');
-                    for i = 1:num_points
-                        fprintf(fid, '%.6f\n', data.sig(i,3));
+                    if obj.output_quantities.stress_xy && size(data.sig, 2) >= 3
+                        fprintf(fid, 'SCALARS stress_xy float 1\n');
+                        fprintf(fid, 'LOOKUP_TABLE default\n');
+                        for i = 1:num_points
+                            fprintf(fid, '%.6f\n', data.sig(i,3));
+                        end
+                        fprintf(fid, '\n');
                     end
-                    fprintf(fid, '\n');
                 end
 
                 % 写入速度数据
-                if isfield(data, 'uvw') && ~isempty(data.uvw)
+                if isfield(data, 'uvw') && ~isempty(data.uvw) && obj.output_quantities.velocity
                     fprintf(fid, 'VECTORS velocity float\n');
                     for i = 1:num_points
                         fprintf(fid, '%.6f %.6f 0.0\n', data.uvw(i,1), data.uvw(i,2));
@@ -274,7 +280,7 @@ classdef VTKOutputManager < OutputManagerBase
                 end
 
                 % 写入压力数据
-                if isfield(data, 'p') && ~isempty(data.p)
+                if isfield(data, 'p') && ~isempty(data.p) && obj.output_quantities.pressure
                     fprintf(fid, 'SCALARS pressure float 1\n');
                     fprintf(fid, 'LOOKUP_TABLE default\n');
                     for i = 1:num_points
@@ -284,11 +290,41 @@ classdef VTKOutputManager < OutputManagerBase
                 end
 
                 % 写入密度数据
-                if isfield(data, 'rho') && ~isempty(data.rho)
+                if isfield(data, 'rho') && ~isempty(data.rho) && obj.output_quantities.density
                     fprintf(fid, 'SCALARS density float 1\n');
                     fprintf(fid, 'LOOKUP_TABLE default\n');
                     for i = 1:num_points
                         fprintf(fid, '%.6f\n', data.rho(i));
+                    end
+                    fprintf(fid, '\n');
+                end
+
+                % 写入等效塑性应变数据
+                if isfield(data, 'equivalent_plastic_strain') && ~isempty(data.equivalent_plastic_strain) && obj.output_quantities.equivalent_plastic_strain
+                    fprintf(fid, 'SCALARS equivalent_plastic_strain float 1\n');
+                    fprintf(fid, 'LOOKUP_TABLE default\n');
+                    for i = 1:num_points
+                        fprintf(fid, '%.6f\n', data.equivalent_plastic_strain(i));
+                    end
+                    fprintf(fid, '\n');
+                end
+
+                % 写入剪应力数据
+                if isfield(data, 'shear_stress') && ~isempty(data.shear_stress) && obj.output_quantities.shear_stress
+                    fprintf(fid, 'SCALARS shear_stress float 1\n');
+                    fprintf(fid, 'LOOKUP_TABLE default\n');
+                    for i = 1:num_points
+                        fprintf(fid, '%.6f\n', data.shear_stress(i));
+                    end
+                    fprintf(fid, '\n');
+                end
+
+                % 写入垂直应力数据
+                if isfield(data, 'vertical_stress') && ~isempty(data.vertical_stress) && obj.output_quantities.vertical_stress
+                    fprintf(fid, 'SCALARS vertical_stress float 1\n');
+                    fprintf(fid, 'LOOKUP_TABLE default\n');
+                    for i = 1:num_points
+                        fprintf(fid, '%.6f\n', data.vertical_stress(i));
                     end
                     fprintf(fid, '\n');
                 end
@@ -534,6 +570,33 @@ classdef VTKOutputManager < OutputManagerBase
             % 使用默认密度
             vtk_data.rho = 1000 * ones(size(Particle.particles_coord, 1), 1);
             
+            % 计算等效塑性应变、剪应力和垂直应力
+            plastic_strain = Particle.particle_plastic_strain;
+            if ~isempty(plastic_strain)
+                % 计算等效塑性应变 (von Mises等效塑性应变)
+                plastic_strain_xx = plastic_strain(:, 1);
+                plastic_strain_yy = plastic_strain(:, 2);
+                plastic_strain_xy = plastic_strain(:, 3);
+                plastic_strain_z = plastic_strain(:, 4);
+                
+                vtk_data.equivalent_plastic_strain = sqrt(2/3 * (plastic_strain_xx.^2 + plastic_strain_yy.^2 + ...
+                                                               plastic_strain_xy.^2 + plastic_strain_z.^2));
+                
+                % 剪应力 (σ_xy分量)
+                if size(sig, 2) >= 4
+                    vtk_data.shear_stress = sig(:,4);
+                else
+                    vtk_data.shear_stress = zeros(size(Particle.particles_coord, 1), 1);
+                end
+                
+                % 垂直应力 (σ_yy分量)
+                vtk_data.vertical_stress = sig(:,2);
+            else
+                vtk_data.equivalent_plastic_strain = zeros(size(Particle.particles_coord, 1), 1);
+                vtk_data.shear_stress = zeros(size(Particle.particles_coord, 1), 1);
+                vtk_data.vertical_stress = zeros(size(Particle.particles_coord, 1), 1);
+            end
+            
             % 存储实际时间信息
             vtk_data.time = current_time;
             vtk_data.step = current_step;
@@ -578,6 +641,7 @@ classdef VTKOutputManager < OutputManagerBase
                 points_coord = Particle.particles_coord;
                 velocity = Particle.particle_velocity;
                 stress = Particle.particle_stress;
+                plastic_strain = Particle.particle_plastic_strain;
                 
                 % 写入XML头部
                 fprintf(fid, '<?xml version="1.0"?>\n');
@@ -591,7 +655,7 @@ classdef VTKOutputManager < OutputManagerBase
                 fprintf(fid, '      <PointData>\n');
                 
                 % 写入速度数据（向量）
-                if ~isempty(velocity)
+                if ~isempty(velocity) && obj.output_quantities.velocity
                     fprintf(fid, '        <DataArray type="Float32" Name="velocity" NumberOfComponents="3" format="ascii">\n');
                     for i = 1:num_points
                         fprintf(fid, '          %.6f %.6f 0.0\n', velocity(i,1), velocity(i,2));
@@ -602,21 +666,25 @@ classdef VTKOutputManager < OutputManagerBase
                 % 写入应力分量数据（标量）
                 if ~isempty(stress)
                     % 应力xx分量
-                    fprintf(fid, '        <DataArray type="Float32" Name="stress_xx" format="ascii">\n');
-                    for i = 1:num_points
-                        fprintf(fid, '          %.6f\n', stress(i,1));
+                    if obj.output_quantities.stress_xx
+                        fprintf(fid, '        <DataArray type="Float32" Name="stress_xx" format="ascii">\n');
+                        for i = 1:num_points
+                            fprintf(fid, '          %.6f\n', stress(i,1));
+                        end
+                        fprintf(fid, '        </DataArray>\n');
                     end
-                    fprintf(fid, '        </DataArray>\n');
                     
                     % 应力yy分量
-                    fprintf(fid, '        <DataArray type="Float32" Name="stress_yy" format="ascii">\n');
-                    for i = 1:num_points
-                        fprintf(fid, '          %.6f\n', stress(i,2));
+                    if obj.output_quantities.stress_yy
+                        fprintf(fid, '        <DataArray type="Float32" Name="stress_yy" format="ascii">\n');
+                        for i = 1:num_points
+                            fprintf(fid, '          %.6f\n', stress(i,2));
+                        end
+                        fprintf(fid, '        </DataArray>\n');
                     end
-                    fprintf(fid, '        </DataArray>\n');
                     
                     % 应力xy分量
-                    if size(stress, 2) >= 3
+                    if size(stress, 2) >= 3 && obj.output_quantities.stress_xy
                         fprintf(fid, '        <DataArray type="Float32" Name="stress_xy" format="ascii">\n');
                         for i = 1:num_points
                             fprintf(fid, '          %.6f\n', stress(i,3));
@@ -625,24 +693,66 @@ classdef VTKOutputManager < OutputManagerBase
                     end
                     
                     % 计算并写入压力（平均应力）
-                    if size(stress, 2) >= 3
-                        pressure = -(stress(:,1) + stress(:,2) + stress(:,3)) / 3;
-                    else
-                        pressure = -(stress(:,1) + stress(:,2)) / 2;
+                    if obj.output_quantities.pressure
+                        if size(stress, 2) >= 3
+                            pressure = -(stress(:,1) + stress(:,2) + stress(:,3)) / 3;
+                        else
+                            pressure = -(stress(:,1) + stress(:,2)) / 2;
+                        end
+                        fprintf(fid, '        <DataArray type="Float32" Name="pressure" format="ascii">\n');
+                        for i = 1:num_points
+                            fprintf(fid, '          %.6f\n', pressure(i));
+                        end
+                        fprintf(fid, '        </DataArray>\n');
                     end
-                    fprintf(fid, '        <DataArray type="Float32" Name="pressure" format="ascii">\n');
+                end
+                
+                % 写入密度数据
+                if obj.output_quantities.density
+                    fprintf(fid, '        <DataArray type="Float32" Name="density" format="ascii">\n');
                     for i = 1:num_points
-                        fprintf(fid, '          %.6f\n', pressure(i));
+                        fprintf(fid, '          1000.0\n'); % 默认密度
                     end
                     fprintf(fid, '        </DataArray>\n');
                 end
                 
-                % 写入密度数据
-                fprintf(fid, '        <DataArray type="Float32" Name="density" format="ascii">\n');
-                for i = 1:num_points
-                    fprintf(fid, '          1000.0\n'); % 默认密度
+                % 写入等效塑性应变数据
+                if ~isempty(plastic_strain)
+                    % 计算等效塑性应变 (von Mises等效塑性应变)
+                    plastic_strain_xx = plastic_strain(:, 1);
+                    plastic_strain_yy = plastic_strain(:, 2);
+                    plastic_strain_xy = plastic_strain(:, 3);
+                    plastic_strain_z = plastic_strain(:, 4);
+                    
+                    equivalent_plastic_strain = sqrt(2/3 * (plastic_strain_xx.^2 + plastic_strain_yy.^2 + ...
+                                                           plastic_strain_xy.^2 + plastic_strain_z.^2));
+                    
+                    if obj.output_quantities.equivalent_plastic_strain
+                        fprintf(fid, '        <DataArray type="Float32" Name="equivalent_plastic_strain" format="ascii">\n');
+                        for i = 1:num_points
+                            fprintf(fid, '          %.6f\n', equivalent_plastic_strain(i));
+                        end
+                        fprintf(fid, '        </DataArray>\n');
+                    end
+                    
+                    % 写入剪应力数据 (τ_xy)
+                    if obj.output_quantities.shear_stress
+                        fprintf(fid, '        <DataArray type="Float32" Name="shear_stress" format="ascii">\n');
+                        for i = 1:num_points
+                            fprintf(fid, '          %.6f\n', stress(i,4)); % σ_xy分量
+                        end
+                        fprintf(fid, '        </DataArray>\n');
+                    end
+                    
+                    % 写入垂直应力数据 (σ_yy)
+                    if obj.output_quantities.vertical_stress
+                        fprintf(fid, '        <DataArray type="Float32" Name="vertical_stress" format="ascii">\n');
+                        for i = 1:num_points
+                            fprintf(fid, '          %.6f\n', stress(i,2)); % σ_yy分量
+                        end
+                        fprintf(fid, '        </DataArray>\n');
+                    end
                 end
-                fprintf(fid, '        </DataArray>\n');
                 
                 fprintf(fid, '      </PointData>\n');
                 
@@ -777,6 +887,75 @@ classdef VTKOutputManager < OutputManagerBase
                 
                 fprintf('ParaView数据集合文件已创建: %s\n', pvd_filename);
                 
+            catch ME
+                fclose(fid);
+                rethrow(ME);
+            end
+
+            fclose(fid);
+        end
+        
+        %% # 写入折线VTK文件（传统ASCII格式）
+        function write_polyline_vtk(obj, points, filename)
+            % write_polyline_vtk - 写入折线VTK文件（传统ASCII格式）
+            %
+            % 语法:
+            %   obj.write_polyline_vtk(points, filename)
+            %
+            % 输入参数:
+            %   points - 折线点坐标 [n×2]
+            %   filename - 输出文件名（应该以.vtk结尾）
+            %
+            % 说明:
+            %   生成传统ASCII格式的折线VTK文件
+            %   使用VTK 3.0格式，UNSTRUCTURED_GRID类型，VTK_LINE单元
+            %   主要用于显示几何边界和参考线
+
+            % 确保输出目录存在
+            [output_dir, ~, ~] = fileparts(filename);
+            if ~isempty(output_dir) && ~exist(output_dir, 'dir')
+                mkdir(output_dir);
+            end
+
+            n = size(points, 1);   % 总点数
+            m = n;                 % 线段数量（闭合折线应该有n条线段）
+
+            % 打开文件
+            fid = fopen(filename, 'w');
+            if fid == -1
+                error('无法创建文件: %s', filename);
+            end
+
+            try
+                % 写入VTK头部
+                fprintf(fid, '# vtk DataFile Version 3.0\n');
+                fprintf(fid, 'MPM Polyline Data\n');
+                fprintf(fid, 'ASCII\n');
+                fprintf(fid, 'DATASET UNSTRUCTURED_GRID\n');
+
+                % 写入点坐标
+                fprintf(fid, 'POINTS %d float\n', n);
+                for i = 1:n
+                    fprintf(fid, '%.6f %.6f 0.0\n', points(i,1), points(i,2));
+                end
+
+                % 写入线段连接性（闭合折线）
+                fprintf(fid, 'CELLS %d %d\n', m, m*3);
+                for i = 1:m
+                    % 转换为0基索引
+                    idx0 = i - 1;
+                    idx1 = mod(i, n); % 闭合到第一个点
+                    fprintf(fid, '2 %d %d\n', idx0, idx1);
+                end
+
+                % 写入单元类型 (VTK_LINE = 3)
+                fprintf(fid, 'CELL_TYPES %d\n', m);
+                for i = 1:m
+                    fprintf(fid, '3\n');
+                end
+
+                % 静默生成，避免重复输出
+
             catch ME
                 fclose(fid);
                 rethrow(ME);

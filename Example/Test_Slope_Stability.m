@@ -78,7 +78,7 @@ if run_srf_analysis
     fprintf('\n3. 运行强度折减法分析...\n');
     
     % 运行SRF分析
-    [FOS, srf_results] = SlopeAnalysis.SRF_Analysis.strength_reduction_analysis(...
+    [FOS, srf_results] = SRF_Analysis.strength_reduction_analysis(...
         slope_points, material_params, ...
         'SRF_range', [1.0, 2.0], ...  % 缩小范围以加快计算
         'SRF_steps', 10, ...          % 减少步数以加快计算
@@ -92,7 +92,7 @@ if run_srf_analysis
     
     % 绘制SRF分析结果
     if show_plots
-        SlopeAnalysis.SRF_Analysis.plot_srf_results(srf_results, FOS);
+        SRF_Analysis.plot_srf_results(srf_results, FOS);
     end
 else
     fprintf('\n3. 跳过强度折减法分析\n');
@@ -104,18 +104,18 @@ if run_lem_comparison && run_srf_analysis
     fprintf('\n4. 运行LEM对比分析...\n');
     
     % 获取LEM参考结果
-    lem_results = SlopeAnalysis.LEM_Comparison.get_lem_reference_results();
+    lem_results = LEM_Comparison.get_lem_reference_results();
     
     % 对比MPM与LEM结果
-    comparison_results = SlopeAnalysis.LEM_Comparison.compare_mpm_lem(mpm_results, lem_results);
+    comparison_results = LEM_Comparison.compare_mpm_lem(mpm_results, lem_results);
     
     % 绘制对比图
     if show_plots
-        SlopeAnalysis.LEM_Comparison.plot_comparison(mpm_results, lem_results, comparison_results);
+        LEM_Comparison.plot_comparison(mpm_results, lem_results, comparison_results);
     end
     
     % 生成验证报告
-    SlopeAnalysis.LEM_Comparison.generate_validation_report(mpm_results, lem_results, comparison_results, './output_srf');
+    LEM_Comparison.generate_validation_report(mpm_results, lem_results, comparison_results, './output_srf');
     
 elseif run_lem_comparison && ~run_srf_analysis
     fprintf('\n4. 无法进行LEM对比分析：需要先运行SRF分析\n');

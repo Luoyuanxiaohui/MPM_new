@@ -30,7 +30,7 @@ fprintf('   网格创建完成: %d x %d 网格节点\n', Grid.gridnum_x+1, Grid.
 
 %% 2. 创建土体质点
 fprintf('2. 创建土体质点...\n');
-particles_per_cell = 1;  % 每个网格单元4个质点 (论文参数)
+particles_per_cell = 1;  % 每个网格单元1个质点
 
 % 土体区域：底部10m高度
 soil_region = [0, 10, 0, 10];
@@ -188,8 +188,8 @@ sim_config.enable_realtime_animation = true; % 启用实时动画
 sim_config.h_fig = h_fig;
 sim_config.h_ax = h_ax;
 sim_config.output_dir = output_dir;
-sim_config.enable_vtk_output = true;  % 启用VTK输出
-sim_config.vtk_save_interval = 20;    % VTK保存间隔
+sim_config.enable_vtk_output = false;  % 禁用VTK输出（保持HDF5输出）
+sim_config.hdf5_save_interval = 10;    % HDF5保存间隔
 
 [simulation, Grid, Particle] = simulation.solve(Grid, Particle, sim_config);
 
@@ -221,6 +221,5 @@ end
 fprintf('\n分析完成！\n');
 fprintf('输出文件:\n');
 fprintf('  模拟数据: %s/mpm_simulation.h5\n', output_dir);
-fprintf('  VTK文件: %s/vtk_output/\n', output_dir);
 
 end

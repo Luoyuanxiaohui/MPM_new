@@ -86,13 +86,51 @@ classdef MATOutputManager < OutputManagerBase
             
             % 质点数据
             mat_data.particles_coord = Particle.particles_coord;
-            mat_data.particle_velocity = Particle.particle_velocity;
-            mat_data.particle_stress = Particle.particle_stress;
+            
+            % 根据配置保存物理量
+            if obj.output_quantities.velocity
+                mat_data.particle_velocity = Particle.particle_velocity;
+            end
+            
+            if obj.output_quantities.stress_xx || obj.output_quantities.stress_yy || obj.output_quantities.stress_xy
+                mat_data.particle_stress = Particle.particle_stress;
+            end
+            
             mat_data.particle_strain = Particle.particle_strain;
-            mat_data.particle_plastic_strain = Particle.particle_plastic_strain;
+            
+            if obj.output_quantities.equivalent_plastic_strain
+                mat_data.particle_plastic_strain = Particle.particle_plastic_strain;
+                
+                % 计算等效塑性应变 (von Mises等效塑性应变)
+                plastic_strain = Particle.particle_plastic_strain;
+                if ~isempty(plastic_strain)
+                    plastic_strain_xx = plastic_strain(:, 1);
+                    plastic_strain_yy = plastic_strain(:, 2);
+                    plastic_strain_xy = plastic_strain(:, 3);
+                    plastic_strain_z = plastic_strain(:, 4);
+                    
+                    mat_data.equivalent_plastic_strain = sqrt(2/3 * (plastic_strain_xx.^2 + plastic_strain_yy.^2 + ...
+                                                                    plastic_strain_xy.^2 + plastic_strain_z.^2));
+                end
+            end
+            
             mat_data.particle_elastic_strain = Particle.particle_elastic_strain;
             mat_data.particle_F = Particle.particle_F;
             mat_data.particle_J = Particle.particle_J;
+            
+            % 剪应力 (σ_xy)
+            if obj.output_quantities.shear_stress
+                if size(Particle.particle_stress, 2) >= 4
+                    mat_data.shear_stress = Particle.particle_stress(:, 4);
+                else
+                    mat_data.shear_stress = zeros(Particle.particles_num, 1);
+                end
+            end
+            
+            % 垂直应力 (σ_yy)
+            if obj.output_quantities.vertical_stress
+                mat_data.vertical_stress = Particle.particle_stress(:, 2);
+            end
             
             % 网格数据
             mat_data.grid_limits = Grid.grid_limits;

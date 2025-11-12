@@ -130,18 +130,25 @@ classdef HDF5OutputManager < OutputManagerBase
             h5create(filename, [step_group '/particles_coord'], size(Particle.particles_coord'));
             h5write(filename, [step_group '/particles_coord'], Particle.particles_coord');
 
-            h5create(filename, [step_group '/particle_velocity'], size(Particle.particle_velocity'));
-            h5write(filename, [step_group '/particle_velocity'], Particle.particle_velocity');
+            % 根据配置保存物理量
+            if obj.output_quantities.velocity
+                h5create(filename, [step_group '/particle_velocity'], size(Particle.particle_velocity'));
+                h5write(filename, [step_group '/particle_velocity'], Particle.particle_velocity');
+            end
 
-            h5create(filename, [step_group '/particle_stress'], size(Particle.particle_stress'));
-            h5write(filename, [step_group '/particle_stress'], Particle.particle_stress');
+            if obj.output_quantities.stress_xx || obj.output_quantities.stress_yy || obj.output_quantities.stress_xy
+                h5create(filename, [step_group '/particle_stress'], size(Particle.particle_stress'));
+                h5write(filename, [step_group '/particle_stress'], Particle.particle_stress');
+            end
 
             h5create(filename, [step_group '/particle_strain'], size(Particle.particle_strain'));
             h5write(filename, [step_group '/particle_strain'], Particle.particle_strain');
 
             % 保存塑性应变数据
-            h5create(filename, [step_group '/particle_plastic_strain'], size(Particle.particle_plastic_strain'));
-            h5write(filename, [step_group '/particle_plastic_strain'], Particle.particle_plastic_strain');
+            if obj.output_quantities.equivalent_plastic_strain
+                h5create(filename, [step_group '/particle_plastic_strain'], size(Particle.particle_plastic_strain'));
+                h5write(filename, [step_group '/particle_plastic_strain'], Particle.particle_plastic_strain');
+            end
 
             % 保存弹性应变数据
             h5create(filename, [step_group '/particle_elastic_strain'], size(Particle.particle_elastic_strain'));
