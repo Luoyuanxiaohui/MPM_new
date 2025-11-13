@@ -122,6 +122,6 @@ classdef Solver_Factory < FactoryBase
             %   Solver_Factory.display_all_types()
             FactoryBase.display_all_types('求解器工厂', Solver_Factory.get_supported_types());
         end
-        
+
     end
 end

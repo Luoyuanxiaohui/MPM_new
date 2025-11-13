@@ -180,8 +180,3 @@ function test_passed = test_value_range(shape_function, test_points)
         end
     end
 end
-
-% 如果直接运行此脚本，自动执行测试
-if ~exist('test_points', 'var')
-    Test_ShapeFunctions();
-end

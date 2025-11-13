@@ -53,7 +53,17 @@ classdef MPM_Simulation
         
         % 可视化管理器
         visualizer = [];             % 可视化管理器对象
+        
+        % 内存和资源管理配置
+        enable_memory_monitoring = true;     % 启用内存监控
+        memory_warning_threshold = 0.8;      % 内存警告阈值 (80%)
+        memory_limit_threshold = 0.9;        % 内存限制阈值 (90%)
+        max_concurrent_simulations = 2;      % 最大并发模拟数
+        enable_cpu_monitoring = true;        % 启用CPU监控
+        cpu_warning_threshold = 0.85;        % CPU警告阈值 (85%)
+        resource_check_interval = 100;       % 资源检查间隔 (步数)
     end
+    
 
     methods
         %% # 构造函数
@@ -168,12 +178,9 @@ classdef MPM_Simulation
             %   CFL条件公式: Δt = C_r * h / max(c, ‖ẋ‖)
             %   材料波速公式: c = √((K + 4/3 G) / ρ)
 
-            % 性能优化：预计算网格尺寸
-            persistent cached_h;
-            if isempty(cached_h) || ~isequal(cached_h, min(Grid.grid_size))
-                cached_h = min(Grid.grid_size);
-            end
-            h = cached_h;
+            % 性能优化：直接计算网格尺寸，避免persistent变量
+            % persistent变量在MEX文件中可能有问题
+            h = min(Grid.grid_size);
 
             % 性能优化：计算最大质点速度（使用向量化操作）
             particle_velocities = Particle.particle_velocity;
@@ -183,8 +190,7 @@ classdef MPM_Simulation
             % 实时计算材料波速（不使用缓存，确保使用当前材料参数）
             material = Particle.material_parameters;
 
-            % 静默计算，移除调试输出
-
+            % 提取材料参数
             E = material.E;
             nu = material.nu;
             rho = material.rho;
@@ -200,8 +206,6 @@ classdef MPM_Simulation
             % 注意: G = mu (剪切模量)
             wave_speed = sqrt((K + 4/3 * mu) / rho);
 
-            % 静默计算，移除调试输出
-
             % 计算CFL时间步长: Δt = C_r * h / max(c, ‖ẋ‖)
             denominator = max(wave_speed, max_velocity);
             if denominator > 0
@@ -210,8 +214,7 @@ classdef MPM_Simulation
                 % 如果速度和波速都为0，使用默认值
                 cfl_dtime = obj.CFL_number * h / wave_speed;
             end
-
-            % 静默计算，移除调试输出
+            
         end
 
         %% # 检查求解器状态方法
@@ -235,6 +238,8 @@ classdef MPM_Simulation
             %       mapping_type - 映射策略类型
             %       enable_CFL - CFL条件开关
             %       CFL_number - CFL数
+            
+            % 使用直接赋值简化状态设置，避免循环开销
             status.dtime = obj.dtime;
             status.total_time = obj.total_time;
             status.target_total_time = obj.target_total_time;
@@ -326,6 +331,7 @@ classdef MPM_Simulation
             %
             % 说明:
             %   为配置结构体中的缺失字段设置默认值
+            % 使用直接赋值简化默认值设置，避免循环开销
             if ~isfield(config, 'total_time')
                 config.total_time = obj.target_total_time;
             end
@@ -498,6 +504,7 @@ classdef MPM_Simulation
             end
             
             % 应用配置参数
+            % 使用直接赋值简化配置应用，避免循环开销
             if isfield(config, 'dtime')
                 obj.dtime = config.dtime;
             end
@@ -540,8 +547,147 @@ classdef MPM_Simulation
             if isfield(config, 'hdf5_save_interval')
                 obj.hdf5_save_interval = config.hdf5_save_interval;
             end
+            if isfield(config, 'enable_memory_monitoring')
+                obj.enable_memory_monitoring = config.enable_memory_monitoring;
+            end
+            if isfield(config, 'memory_warning_threshold')
+                obj.memory_warning_threshold = config.memory_warning_threshold;
+            end
+            if isfield(config, 'memory_limit_threshold')
+                obj.memory_limit_threshold = config.memory_limit_threshold;
+            end
+            if isfield(config, 'enable_cpu_monitoring')
+                obj.enable_cpu_monitoring = config.enable_cpu_monitoring;
+            end
+            if isfield(config, 'cpu_warning_threshold')
+                obj.cpu_warning_threshold = config.cpu_warning_threshold;
+            end
+            if isfield(config, 'resource_check_interval')
+                obj.resource_check_interval = config.resource_check_interval;
+            end
         end
-
+        
+        %% # 检查系统资源方法
+        function [memory_usage, cpu_usage, is_safe] = check_system_resources(obj)
+            % check_system_resources - 检查系统资源使用情况
+            %
+            % 语法:
+            %   [memory_usage, cpu_usage, is_safe] = obj.check_system_resources()
+            %
+            % 输出参数:
+            %   memory_usage - 内存使用率 (0-1)
+            %   cpu_usage - CPU使用率 (0-1)
+            %   is_safe - 是否安全继续运行
+            %
+            % 说明:
+            %   检查当前系统的内存和CPU使用情况，防止系统崩溃
+            
+            if ~obj.enable_memory_monitoring && ~obj.enable_cpu_monitoring
+                memory_usage = 0;
+                cpu_usage = 0;
+                is_safe = true;
+                return;
+            end
+            
+            % 获取内存信息
+            if obj.enable_memory_monitoring
+                try
+                    % MATLAB内存使用信息
+                    mem_info = memory;
+                    memory_usage = mem_info.MemUsedMATLAB / mem_info.MaxPossibleArrayBytes;
+                catch
+                    % 备用方法：使用系统命令
+                    try
+                        [~, mem_output] = system('wmic OS get FreePhysicalMemory,TotalVisibleMemorySize /Value');
+                        mem_lines = strsplit(mem_output, '\n');
+                        total_mem = 0;
+                        free_mem = 0;
+                        for i = 1:length(mem_lines)
+                            if contains(mem_lines{i}, 'TotalVisibleMemorySize')
+                                total_mem = str2double(extractAfter(mem_lines{i}, '='));
+                            elseif contains(mem_lines{i}, 'FreePhysicalMemory')
+                                free_mem = str2double(extractAfter(mem_lines{i}, '='));
+                            end
+                        end
+                        if total_mem > 0
+                            memory_usage = 1 - (free_mem / total_mem);
+                        else
+                            memory_usage = 0.5; % 默认值
+                        end
+                    catch
+                        memory_usage = 0.5; % 默认值
+                    end
+                end
+            else
+                memory_usage = 0;
+            end
+            
+            % 获取CPU信息
+            if obj.enable_cpu_monitoring
+                try
+                    % 使用系统命令获取CPU使用率
+                    [~, cpu_output] = system('wmic cpu get loadpercentage /Value');
+                    cpu_lines = strsplit(cpu_output, '\n');
+                    for i = 1:length(cpu_lines)
+                        if contains(cpu_lines{i}, 'LoadPercentage')
+                            cpu_usage = str2double(extractAfter(cpu_lines{i}, '=')) / 100;
+                            break;
+                        end
+                    end
+                catch
+                    cpu_usage = 0.5; % 默认值
+                end
+            else
+                cpu_usage = 0;
+            end
+            
+            % 检查是否安全
+            is_safe = true;
+            
+            if obj.enable_memory_monitoring && memory_usage > obj.memory_limit_threshold
+                warning('内存使用率过高 (%.1f%%)，建议停止部分模拟', memory_usage * 100);
+                is_safe = false;
+            elseif obj.enable_memory_monitoring && memory_usage > obj.memory_warning_threshold
+                warning('内存使用率较高 (%.1f%%)，请关注', memory_usage * 100);
+            end
+            
+            if obj.enable_cpu_monitoring && cpu_usage > obj.cpu_warning_threshold
+                warning('CPU使用率较高 (%.1f%%)，建议减少并发模拟数量', cpu_usage * 100);
+            end
+            
+            % 记录到性能管理器
+            if ~isempty(obj.performance_manager)
+                obj.performance_manager = obj.performance_manager.update_performance_stats(...
+                    'ResourceMonitor', 0, 'memory_usage', memory_usage, 'cpu_usage', cpu_usage);
+            end
+        end
+        
+        %% # 检查是否可以安全启动新模拟
+        function can_start = can_start_new_simulation(obj)
+            % can_start_new_simulation - 检查是否可以安全启动新模拟
+            %
+            % 语法:
+            %   can_start = obj.can_start_new_simulation()
+            %
+            % 输出参数:
+            %   can_start - 是否可以启动新模拟
+            
+            [memory_usage, cpu_usage, is_safe] = obj.check_system_resources();
+            
+            if ~is_safe
+                can_start = false;
+                fprintf('系统资源不足，无法启动新模拟:\n');
+                fprintf('  内存使用率: %.1f%%\n', memory_usage * 100);
+                fprintf('  CPU使用率: %.1f%%\n', cpu_usage * 100);
+                return;
+            end
+            
+            % 检查并发模拟数量限制
+            % 这里需要实现一个全局的模拟计数器
+            % 暂时返回true，后续可以完善
+            can_start = true;
+        end
+        
     end
 
     methods (Access = private)
@@ -712,19 +858,11 @@ classdef MPM_Simulation
             %   Particle - 更新后的Particle_2D对象
             %   actual_total_steps - 实际总步数
 
-            % 提取配置参数
+            % 提取配置参数 - 只提取实际使用的参数
             total_time = config.total_time;
             progress_interval = config.progress_interval;
             plot_interval = config.plot_interval;
             enable_realtime_animation = config.enable_realtime_animation;
-            h_ax = config.h_ax;
-            particle_region = config.particle_region;
-            enable_hdf5_output = config.enable_hdf5_output;
-            hdf5_save_interval = config.hdf5_save_interval;
-            output_dir = config.output_dir;
-            enable_vtk_output = config.enable_vtk_output;
-            vtk_save_interval = config.vtk_save_interval;
-            vtk_output_format = config.vtk_output_format;
 
             % 基于步数控制的主循环（固定时间步长模式）
             step = 0;
@@ -744,6 +882,16 @@ classdef MPM_Simulation
                 % 只在第一步检查CFL条件
                 if step == 1
                     obj = obj.handle_cfl_condition(step, Grid, Particle);
+                end
+
+                % 定期检查系统资源（使用全局参数控制间隔）
+                if obj.resource_check_interval > 0 && rem(step, obj.resource_check_interval) == 0
+                    [memory_usage, cpu_usage, is_safe] = obj.check_system_resources();
+                    if ~is_safe
+                        warning('系统资源不足，提前终止模拟 (内存使用率: %.1f%%, CPU使用率: %.1f%%)', ...
+                            memory_usage * 100, cpu_usage * 100);
+                        break;
+                    end
                 end
 
                 % 使用求解器执行单步计算
@@ -838,16 +986,14 @@ classdef MPM_Simulation
             % 输出参数:
             %   obj - 更新后的MPM_Simulation对象
 
-            % 更新实时动画
-            if enable_realtime_animation && step > 0 && rem(step, plot_interval) == 0
+            % 优化条件判断：只有当启用动画且存在可视化管理器时才更新
+            if enable_realtime_animation && ~isempty(obj.visualizer) && step > 0 && rem(step, plot_interval) == 0
                 title_text = ['Time = ', num2str(obj.total_time, '%.4f'), ' s, Step = ', num2str(step)];
                 
-                if ~isempty(obj.visualizer)
-                    obj.visualizer = obj.visualizer.update_animation(Grid, Particle, title_text);
-                    
-                    % 添加短暂暂停确保图形显示稳定
-                    pause(0.01);
-                end
+                obj.visualizer = obj.visualizer.update_animation(Grid, Particle, title_text);
+                
+                % 添加短暂暂停确保图形显示稳定
+                pause(0.01);
             end
         end
     end

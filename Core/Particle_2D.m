@@ -227,13 +227,13 @@ classdef Particle_2D
             % 生成候选质点坐标
             x_coords = xmin + offset_x:dx:xmax;
             y_coords = ymin + offset_y:dy:ymax;
-            
+
             [X, Y] = meshgrid(x_coords, y_coords);
             candidate_coords = [X(:), Y(:)];
 
             % 使用inpolygon函数筛选在多边形内的质点
             in_polygon = inpolygon(candidate_coords(:,1), candidate_coords(:,2), ...
-                                  polygon_points(:,1), polygon_points(:,2));
+                polygon_points(:,1), polygon_points(:,2));
 
             % 保留在多边形内的质点
             obj.particles_coord = candidate_coords(in_polygon, :);
@@ -444,12 +444,12 @@ classdef Particle_2D
             % 说明:
             %   性能优化：更新现有scatter对象的数据，而不是重新创建
             %   这比重新绘制整个图形要快得多
-            
+
             % 更新质点坐标
             set(h_scatter, 'XData', obj.particles_coord(:,1), ...
-                          'YData', obj.particles_coord(:,2), ...
-                          'CData', value);
-            
+                'YData', obj.particles_coord(:,2), ...
+                'CData', value);
+
             % 更新坐标轴范围
             xlim(grid_limits(1:2));
             ylim(grid_limits(3:4));
@@ -485,11 +485,11 @@ classdef Particle_2D
 
                     % 存储应力
                     obj.particle_stress(p, :) = stress;
-                    
+
                     % 存储应变增量
                     obj.particle_plastic_strain_increment(p, :) = plastic_strain_increment;
                     obj.particle_elastic_strain_increment(p, :) = elastic_strain_increment;
-                    
+
                     % 累积塑性应变和弹性应变
                     obj.particle_plastic_strain(p, :) = obj.particle_plastic_strain(p, :) + plastic_strain_increment;
                     obj.particle_elastic_strain(p, :) = obj.particle_elastic_strain(p, :) + elastic_strain_increment;
@@ -538,11 +538,11 @@ classdef Particle_2D
                     % 在实际应用中，可能需要修改compute_stress_increment接口
                     plastic_strain_increment = zeros(1, 4);  % 占位符，4分量格式
                     elastic_strain_increment = strain_increment(p, :) - plastic_strain_increment;
-                    
+
                     % 存储应变增量
                     obj.particle_plastic_strain_increment(p, :) = plastic_strain_increment;
                     obj.particle_elastic_strain_increment(p, :) = elastic_strain_increment;
-                    
+
                     % 累积塑性应变和弹性应变
                     obj.particle_plastic_strain(p, :) = obj.particle_plastic_strain(p, :) + plastic_strain_increment;
                     obj.particle_elastic_strain(p, :) = obj.particle_elastic_strain(p, :) + elastic_strain_increment;
@@ -560,7 +560,7 @@ classdef Particle_2D
                     obj.particle_density(p) = obj.particle_mass(p) / obj.particle_volume(p);
                 end
             end
-        
+
         end
 
         %% # 直接更新质点应力方法（避免重复计算）
@@ -600,11 +600,11 @@ classdef Particle_2D
 
                     % 直接存储完整应力（避免重复计算）
                     obj.particle_stress(p, :) = stress;
-                    
+
                     % 存储应变增量
                     obj.particle_plastic_strain_increment(p, :) = plastic_strain_increment;
                     obj.particle_elastic_strain_increment(p, :) = elastic_strain_increment;
-                    
+
                     % 累积塑性应变和弹性应变
                     obj.particle_plastic_strain(p, :) = obj.particle_plastic_strain(p, :) + plastic_strain_increment;
                     obj.particle_elastic_strain(p, :) = obj.particle_elastic_strain(p, :) + elastic_strain_increment;
@@ -643,14 +643,14 @@ classdef Particle_2D
             if nargin < 3
                 json_name = 'Mp_2D.json';
             end
-            
+
             % 确保路径以分隔符结尾
             if ~isempty(json_path) && json_path(end) ~= filesep
                 json_path = [json_path, filesep];
             end
-            
+
             json_file = fullfile(json_path, json_name);
-            
+
             % 创建JSON数据结构
             data = struct();
             data.Num_Mp = obj.particles_num;
@@ -666,10 +666,10 @@ classdef Particle_2D
             data.Bond_Pena = 10;                          % 粘结惩罚（参考代码格式）
             data.Fixed_Vx = zeros(2, 3) - 1;              % 固定边界（参考代码格式）
             data.Fixed_Vy = zeros(2, 3) - 1;              % 固定边界（参考代码格式）
-            
+
             % 将数据编码为JSON字符串
             json_str = jsonencode(data);
-            
+
             % 写入文件
             fid = fopen(json_file, 'w+');
             if fid == -1
@@ -677,7 +677,7 @@ classdef Particle_2D
             end
             fwrite(fid, json_str, 'char');
             fclose(fid);
-            
+
             fprintf('质点数据已输出到: %s\n', json_file);
         end
 

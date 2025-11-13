@@ -35,7 +35,7 @@ classdef Elastic_Model < Constitutive_Model_Base
             elastic_constants = obj.compute_elastic_constants(material_params(1), material_params(2));
             lambda = elastic_constants(1);
             mu = elastic_constants(2);
-            
+
             % 使用传入的应变张量计算应力（4分量格式）
             % 应变向量: [ε_xx, ε_yy, ε_xy, ε_z]
             epsilon_xx = strain(1);
@@ -54,7 +54,7 @@ classdef Elastic_Model < Constitutive_Model_Base
 
             % 返回4分量应力向量 [σ_xx, σ_yy, σ_z, σ_xy]
             stress = [sigma_xx, sigma_yy, sigma_z, sigma_xy];
-            
+
             % 弹性模型：塑性应变增量为0，弹性应变增量等于总应变
             plastic_strain_increment = [0, 0, 0, 0];
             elastic_strain_increment = strain;

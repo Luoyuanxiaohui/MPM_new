@@ -79,7 +79,7 @@ classdef Mapping_Factory < FactoryBase
             %
             % 输出参数:
             %   info - 映射策略信息结构体
-            
+
             % 使用映射类的静态方法获取信息
             switch mapping_type
                 case Mapping_Factory.STANDARD
@@ -115,6 +115,6 @@ classdef Mapping_Factory < FactoryBase
             %   Mapping_Factory.display_all_types()
             FactoryBase.display_all_types('Mapping_Factory', Mapping_Factory.get_supported_types());
         end
-        
+
     end
 end

@@ -8,7 +8,7 @@
 
 classdef OutputManagerBase < handle
     %% # 输出管理器抽象基类 - 定义统一接口
-    
+
     properties
         output_dir           % 输出目录
         save_interval        % 保存间隔
@@ -16,7 +16,7 @@ classdef OutputManagerBase < handle
         case_type            % 案例类型
         output_quantities    % 输出物理量配置
     end
-    
+
     methods
         %% # 构造函数
         function obj = OutputManagerBase(config)
@@ -27,12 +27,12 @@ classdef OutputManagerBase < handle
             %
             % 输入参数:
             %   config - 配置结构体，包含输出配置
-            
+
             if nargin > 0
                 obj.output_dir = config.output_dir;
                 obj.save_interval = config.save_interval;
                 obj.case_type = config.case_type;
-                
+
                 % 设置输出物理量配置
                 if isfield(config, 'output_quantities')
                     obj.output_quantities = config.output_quantities;
@@ -49,12 +49,12 @@ classdef OutputManagerBase < handle
                     obj.output_quantities.shear_stress = true;
                     obj.output_quantities.vertical_stress = true;
                 end
-                
+
                 % 初始化目录管理器
                 obj.directory_manager = DirectoryManager();
             end
         end
-        
+
         %% # 检查是否应该保存
         function should_save = should_save_data(obj, step)
             % should_save_data - 检查是否应该保存数据
@@ -64,10 +64,10 @@ classdef OutputManagerBase < handle
             %
             % 输出参数:
             %   should_save - 是否应该保存
-            
+
             should_save = (rem(step, obj.save_interval) == 0);
         end
-        
+
         %% # 获取输出文件路径
         function file_path = get_output_file(obj, filename, varargin)
             % get_output_file - 获取输出文件路径
@@ -78,9 +78,9 @@ classdef OutputManagerBase < handle
             %
             % 输出参数:
             %   file_path - 完整文件路径
-            
+
             file_path = obj.directory_manager.get_output_file(obj.case_type, filename, varargin{:});
         end
     end
-    
+
 end

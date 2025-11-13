@@ -8,12 +8,12 @@
 
 classdef HDF5OutputManager < OutputManagerBase
     %% # HDF5输出管理器类 - 专门处理HDF5数据存储
-    
+
     properties (Constant)
         HDF5_FILENAME = 'mpm_simulation.h5';
         DEFAULT_SAVE_INTERVAL = 1000;
     end
-    
+
     methods
         %% # 构造函数
         function obj = HDF5OutputManager(config)
@@ -24,17 +24,17 @@ classdef HDF5OutputManager < OutputManagerBase
             %
             % 输入参数:
             %   config - 配置结构体
-            
+
             % 调用父类构造函数
             obj = obj@OutputManagerBase(config);
-            
+
             % 简化输出信息
             if isfield(config, 'verbose') && config.verbose
                 fprintf('创建 hdf5 输出管理器: 案例类型=%s, 保存间隔=%d\n', ...
                     obj.case_type, obj.save_interval);
             end
         end
-        
+
         %% # 保存模拟配置
         function save_simulation_config(obj, solver, Grid, Particle)
             % save_simulation_config - 保存模拟配置到HDF5文件
@@ -43,7 +43,7 @@ classdef HDF5OutputManager < OutputManagerBase
             %   solver - 求解器对象
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
-            
+
             filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
 
             % 确保目录存在
@@ -96,7 +96,7 @@ classdef HDF5OutputManager < OutputManagerBase
             %   step - 当前步数
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
-            
+
             filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
 
             if ~exist(filename, 'file')
@@ -176,32 +176,32 @@ classdef HDF5OutputManager < OutputManagerBase
             %   step - 当前步数
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
-            
+
             % 检查是否应该保存
             if ~obj.should_save_data(step)
                 return;
             end
-            
+
             try
                 % 第一次保存时先保存模拟配置
                 if step == obj.save_interval
                     obj.save_simulation_config([], Grid, Particle);
                 end
-                
+
                 % 保存时间步数据
                 obj.save_timestep_data(step, Grid, Particle);
-                
+
                 % 减少输出频率，避免I/O阻塞
                 if rem(step, obj.save_interval * 10) == 0
                     fprintf('HDF5数据已保存: 时间步 %d\n', step);
                 end
-                
+
             catch ME
                 warning('HDF5保存失败 (时间步 %d): %s', step, ME.message);
             end
         end
-        
-        
+
+
         %% # 加载时间步数据
         function data = load_timestep_data(obj, step)
             % load_timestep_data - 加载指定时间步的数据
@@ -211,7 +211,7 @@ classdef HDF5OutputManager < OutputManagerBase
             %
             % 输出参数:
             %   data - 加载的数据
-            
+
             filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
             data = [];
 
@@ -241,14 +241,14 @@ classdef HDF5OutputManager < OutputManagerBase
                 warning('无法读取时间步 %d 数据: %s', step, ME.message);
             end
         end
-        
+
         %% # 获取保存的时间步
         function saved_steps = get_saved_timesteps(obj)
             % get_saved_timesteps - 获取所有保存的时间步
             %
             % 输出参数:
             %   saved_steps - 保存的时间步数组
-            
+
             filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
             saved_steps = [];
 
@@ -275,14 +275,14 @@ classdef HDF5OutputManager < OutputManagerBase
                 saved_steps = [];
             end
         end
-        
+
         %% # 导出为MAT文件
         function export_to_mat(obj, mat_filename)
             % export_to_mat - 将HDF5数据导出为MAT文件
             %
             % 输入参数:
             %   mat_filename - MAT文件名（可选）
-            
+
             if nargin < 2
                 mat_filename = 'mpm_simulation_data.mat';
             end
@@ -325,14 +325,14 @@ classdef HDF5OutputManager < OutputManagerBase
             save(mat_file, 'simulation_data');
             fprintf('数据已导出到: %s\n', mat_file);
         end
-        
+
         %% # 获取求解器时间步长
         function dtime = get_solver_dtime(obj)
             % get_solver_dtime - 获取求解器时间步长
             %
             % 输出参数:
             %   dtime - 时间步长
-            
+
             filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
 
             if exist(filename, 'file')
@@ -345,14 +345,14 @@ classdef HDF5OutputManager < OutputManagerBase
                 dtime = 1e-4; % 默认值
             end
         end
-        
+
         %% # 获取保存间隔
         function save_interval = get_save_interval(obj)
             % get_save_interval - 获取保存间隔
             %
             % 输出参数:
             %   save_interval - 保存间隔
-            
+
             filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
 
             if ~exist(filename, 'file')

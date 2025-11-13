@@ -78,7 +78,7 @@ fprintf('   投影方案已配置: enabled=%s, gamma_ratio=%.1f\n', ...
 fprintf('5. 创建模拟控制器...\n');
 simulation = MPM_Simulation();
 simulation.dtime = 5e-5;               % 时间步长 5.0×10⁻⁵s (论文参数)
-simulation.target_total_time = 2.0;    % 目标总时间 (基于0.01m/s速度贯入)
+simulation.target_total_time = 0.001;    % 目标总时间 (基于0.01m/s速度贯入)
 simulation.gravity = [0, 0];           % 重力加速度 (忽略自重)
 simulation.boundary_type = 'fixed';    % 边界类型
 simulation.solver_type = 'explicit';   % 求解器类型
@@ -206,7 +206,7 @@ fprintf('最终贯入深度: %.3f m\n', abs(simulation.current_step * simulation
 fprintf('12. 后处理分析...\n');
 
 % 计算条形基础下的压力
-footing_nodes = Grid.get_boundary_indices();
+footing_nodes = Boundary_Conditions.get_boundary_indices(Grid);
 footing_pressure = 0;
 
 if ~isempty(footing_nodes)

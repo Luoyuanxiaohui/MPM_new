@@ -21,7 +21,7 @@ classdef Standard_Mapping < Mapping_Base
             %
             % 输出参数:
             %   info - 映射策略信息结构体
-            
+
             info = struct();
             info.type_name = 'standard';
             info.description = '标准MPM映射 (PIC/MUSL算法)';
@@ -31,7 +31,7 @@ classdef Standard_Mapping < Mapping_Base
             info.implementation = '已实现';
         end
     end
-    
+
     methods
         %% # P2G映射方法
         function [Grid, performance_time] = particle_to_grid(obj, Grid, Particle, weight_table, weight_gradient_table, base_all, gravity, dtime, shape_func)
@@ -82,9 +82,10 @@ classdef Standard_Mapping < Mapping_Base
             particle_velocity = Particle.particle_velocity;
             particle_acceleration = Particle.particle_acceleration;
             particle_volume = Particle.particle_volume;
-            
-            % 性能优化：预分配固定大小数组，适合Taichi迁移
-            max_support_nodes = (offset_end - offset_start + 1)^2;
+
+            % 获取当前形函数的最大支持节点数
+            shape_info = shape_func.get_info();
+            max_support_nodes = shape_info.support_nodes;
             
             for p = 1:particles_num
                 base = base_all(p, :);
@@ -93,87 +94,59 @@ classdef Standard_Mapping < Mapping_Base
                 sigma_yy = stress_yy(p);
                 sigma_xy = stress_xy(p);
 
-                % 预分配固定大小数组，避免动态增长
-                valid_indices = zeros(max_support_nodes, 1);
-                valid_weights = zeros(max_support_nodes, 1);
-                valid_gradients = zeros(max_support_nodes, 2);
-                valid_count = 0;
+                % 使用基类方法预计算有效节点
+                [actual_indices, actual_weights, actual_gradients, valid_count] = Mapping_Base.precompute_valid_nodes(...
+                    Grid, base, weight_table, weight_gradient_table, max_support_nodes, offset_range, p);
 
-                idx = 1;
-                for i = offset_range
-                    for j = offset_range
-                        offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
-                        weight = weight_table(p, idx);
-                        % 最优直接索引方式：直接访问梯度分量
-                        grad_x = weight_gradient_table(p, idx, 1);  % 直接访问x分量
-                        grad_y = weight_gradient_table(p, idx, 2);  % 直接访问y分量
-                        grad_weight = [grad_x, grad_y];             % 构建梯度向量
-
-                        % 使用基类方法检查节点有效性
-                        [is_valid, index_whole] = Mapping_Base.check_node_validity(Grid, base, offset);
-                        
-                        if is_valid
-                            valid_count = valid_count + 1;
-                            valid_indices(valid_count) = index_whole;
-                            valid_weights(valid_count) = weight;
-                            valid_gradients(valid_count, :) = grad_weight;
-                        end
-                        idx = idx + 1;
-                    end
-                end
-                
-                % 截取有效部分并处理有效节点
+                % 处理有效节点
                 if valid_count > 0
-                    valid_indices = valid_indices(1:valid_count);
-                    valid_weights = valid_weights(1:valid_count);
-                    valid_gradients = valid_gradients(1:valid_count, :);
 
                     % 批量处理有效节点 - 向量化优化
                     % zhou(2025)公式16
-                    
+
                     % 预计算质量贡献
-                    mass_contributions = valid_weights * particle_mass(p);
+                    mass_contributions = actual_weights * particle_mass(p);
 
                     % 质量映射 公式16-1 - 向量化
-                    Grid.grid_mass(valid_indices) = Grid.grid_mass(valid_indices) + mass_contributions;
+                    Grid.grid_mass(actual_indices) = Grid.grid_mass(actual_indices) + mass_contributions;
 
                     % 速度映射（带质量权重）- 向量化
                     velocity_x = mass_contributions * particle_velocity(p,1);
                     velocity_y = mass_contributions * particle_velocity(p,2);
 
-                    Grid.grid_velocity(valid_indices, 1) = Grid.grid_velocity(valid_indices, 1) + velocity_x;
-                    Grid.grid_velocity(valid_indices, 2) = Grid.grid_velocity(valid_indices, 2) + velocity_y;
+                    Grid.grid_velocity(actual_indices, 1) = Grid.grid_velocity(actual_indices, 1) + velocity_x;
+                    Grid.grid_velocity(actual_indices, 2) = Grid.grid_velocity(actual_indices, 2) + velocity_y;
 
                     % 加速度映射（带质量权重）- 向量化
                     acceleration_x = mass_contributions * particle_acceleration(p,1);
                     acceleration_y = mass_contributions * particle_acceleration(p,2);
 
-                    Grid.grid_acceleration(valid_indices, 1) = Grid.grid_acceleration(valid_indices, 1) + acceleration_x;
-                    Grid.grid_acceleration(valid_indices, 2) = Grid.grid_acceleration(valid_indices, 2) + acceleration_y;
+                    Grid.grid_acceleration(actual_indices, 1) = Grid.grid_acceleration(actual_indices, 1) + acceleration_x;
+                    Grid.grid_acceleration(actual_indices, 2) = Grid.grid_acceleration(actual_indices, 2) + acceleration_y;
 
                     % 重力力映射 - 向量化
                     gravity_x = mass_contributions * gravity(1);
                     gravity_y = mass_contributions * gravity(2);
 
                     % zhou(2025)表1-4 步骤5
-                    Grid.grid_external_force(valid_indices, 1) = Grid.grid_external_force(valid_indices, 1) + gravity_x;
-                    Grid.grid_external_force(valid_indices, 2) = Grid.grid_external_force(valid_indices, 2) + gravity_y;
+                    Grid.grid_external_force(actual_indices, 1) = Grid.grid_external_force(actual_indices, 1) + gravity_x;
+                    Grid.grid_external_force(actual_indices, 2) = Grid.grid_external_force(actual_indices, 2) + gravity_y;
 
                     % 应力力映射 - 最优直接索引方式
                     % zhou(2025)表1-3 步骤5
                     % 直接使用应力分量计算应力力，避免矩阵乘法
                     p_volume = particle_volume(p);
                     for k = 1:valid_count
-                        grad_x = valid_gradients(k, 1);
-                        grad_y = valid_gradients(k, 2);
-                        
+                        grad_x = actual_gradients(k, 1);
+                        grad_y = actual_gradients(k, 2);
+
                         % 应力力分量：σ_ij * ∂N_I/∂x_j
                         stress_force_x = p_volume * (sigma_xx * grad_x + sigma_xy * grad_y);
                         stress_force_y = p_volume * (sigma_xy * grad_x + sigma_yy * grad_y);
-                        
+
                         % 更新内部力
-                        Grid.grid_internal_force(valid_indices(k), 1) = Grid.grid_internal_force(valid_indices(k), 1) + stress_force_x;
-                        Grid.grid_internal_force(valid_indices(k), 2) = Grid.grid_internal_force(valid_indices(k), 2) + stress_force_y;
+                        Grid.grid_internal_force(actual_indices(k), 1) = Grid.grid_internal_force(actual_indices(k), 1) + stress_force_x;
+                        Grid.grid_internal_force(actual_indices(k), 2) = Grid.grid_internal_force(actual_indices(k), 2) + stress_force_y;
                     end
                 end
             end
@@ -194,9 +167,6 @@ classdef Standard_Mapping < Mapping_Base
                 Grid.grid_displacement(valid_nodes, 1) = Grid.grid_velocity(valid_nodes, 1) * dtime + 0.5 * Grid.grid_acceleration(valid_nodes, 1) * dtime^2;
                 Grid.grid_displacement(valid_nodes, 2) = Grid.grid_velocity(valid_nodes, 2) * dtime + 0.5 * Grid.grid_acceleration(valid_nodes, 2) * dtime^2;
             end
-
-            % 在P2G阶段应用固定边界条件 - 调用边界条件模块
-            Grid = Boundary_Conditions.apply_fixed_boundary_P2G(Grid, dtime);
 
             performance_time = toc;
         end
@@ -233,6 +203,10 @@ classdef Standard_Mapping < Mapping_Base
             displacement_gradients = zeros(2, 2, particles_num, 'double');  % 位移梯度
             new_accelerations = zeros(particles_num, 2, 'double');
 
+            % 获取当前形函数的最大支持节点数
+            shape_info = shape_func.get_info();
+            max_support_nodes = shape_info.support_nodes;
+
             % 预计算形状函数偏移范围（使用基类方法）
             offset_range = Mapping_Base.precompute_offset_range(shape_func);
 
@@ -240,45 +214,27 @@ classdef Standard_Mapping < Mapping_Base
             for p = 1:particles_num
                 base = base_all(p, :);
 
-                % 使用动态数组，避免过度预分配
-                valid_indices = [];
-                valid_weights = [];
-
-                % 使用预计算的形函数权重
-                idx = 1;
-                for i = offset_range
-                    for j = offset_range
-                        offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
-                        weight = weight_table(p, idx);
-
-                        % 使用基类方法检查节点有效性
-                        [is_valid, index_whole] = Mapping_Base.check_node_validity(Grid, base, offset);
-                        
-                        if is_valid
-                            valid_indices = [valid_indices; index_whole];
-                            valid_weights = [valid_weights; weight];
-                        end
-                        idx = idx + 1;
-                    end
-                end
+                % 使用基类方法预计算有效节点（仅需要索引和权重）
+                [actual_indices, actual_weights, ~, valid_count] = Mapping_Base.precompute_valid_nodes(...
+                    Grid, base, weight_table, weight_gradient_table, max_support_nodes, offset_range, p);
 
                 % 批量处理有效节点 - 向量化优化版本
-                if ~isempty(valid_indices)
+                if valid_count > 0
+                    
                     % 预计算网格物理量 - 一次性获取
-                    grid_velocities = Grid.grid_velocity(valid_indices, :);
-                    grid_accelerations = Grid.grid_acceleration(valid_indices, :);
-                    grid_displacements = Grid.grid_displacement(valid_indices, :);
+                    grid_velocities = Grid.grid_velocity(actual_indices, :);
+                    grid_accelerations = Grid.grid_acceleration(actual_indices, :);
+                    grid_displacements = Grid.grid_displacement(actual_indices, :);
 
                     % 向量化计算速度、加速度、位移增量
-                    ve = sum(valid_weights .* grid_velocities, 1);
-                    ac = sum(valid_weights .* grid_accelerations, 1);
-                    du = sum(valid_weights .* grid_displacements, 1);
+                    ve = sum(actual_weights .* grid_velocities, 1);
+                    ac = sum(actual_weights .* grid_accelerations, 1);
+                    du = sum(actual_weights .* grid_displacements, 1);
 
                     % 向量化计算位移梯度
                     displacement_gradient = zeros(2, 2);
-                    num_valid = length(valid_indices);
                     local_idx = 1;
-                    for k = 1:num_valid
+                    for k = 1:valid_count
                         % 最优直接索引方式：直接访问梯度分量
                         grad_x = weight_gradient_table(p, local_idx, 1);  % 直接访问x分量
                         grad_y = weight_gradient_table(p, local_idx, 2);  % 直接访问y分量
@@ -312,11 +268,11 @@ classdef Standard_Mapping < Mapping_Base
             for p = 1:particles_num
                 % 最优直接索引方式：直接访问变形梯度分量
                 F_old = [Particle.particle_F(p, 1), Particle.particle_F(p, 3);  % [F11, F12]
-                         Particle.particle_F(p, 2), Particle.particle_F(p, 4)]; % [F21, F22]
+                    Particle.particle_F(p, 2), Particle.particle_F(p, 4)]; % [F21, F22]
                 % 优化：避免重复创建eye(2)矩阵，直接构造增量矩阵
                 displacement_gradient = displacement_gradients(:,:,p);
                 deformation_gradient_increment = [1 + displacement_gradient(1,1), displacement_gradient(1,2);
-                                                 displacement_gradient(2,1), 1 + displacement_gradient(2,2)];
+                    displacement_gradient(2,1), 1 + displacement_gradient(2,2)];
                 F_new = deformation_gradient_increment * F_old;
                 Particle.particle_F(p, :) = [F_new(1,1), F_new(2,1), F_new(1,2), F_new(2,2)];
                 Particle.particle_J(p) = det(F_new);
@@ -335,10 +291,10 @@ classdef Standard_Mapping < Mapping_Base
                 x = Particle.particles_coord(p, 1);
                 y = Particle.particles_coord(p, 2);
                 is_boundary_particle = (x <= Grid.grid_limits(1) + Grid.grid_size(1)) || ...
-                                      (x >= Grid.grid_limits(2) - Grid.grid_size(1)) || ...
-                                      (y <= Grid.grid_limits(3) + Grid.grid_size(2)) || ...
-                                      (y >= Grid.grid_limits(4) - Grid.grid_size(2));
-                
+                    (x >= Grid.grid_limits(2) - Grid.grid_size(1)) || ...
+                    (y <= Grid.grid_limits(3) + Grid.grid_size(2)) || ...
+                    (y >= Grid.grid_limits(4) - Grid.grid_size(2));
+
                 if is_boundary_particle
                     if any(isnan(displacement_gradient(:))) || any(isinf(displacement_gradient(:))) || any(abs(displacement_gradient(:)) > 10)
                         warning('边界质点位移梯度异常: 位置[%.3f,%.3f], 梯度=[%.3e,%.3e;%.3e,%.3e]', ...

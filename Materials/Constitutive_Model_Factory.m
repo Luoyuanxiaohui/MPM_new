@@ -90,7 +90,7 @@ classdef Constitutive_Model_Factory < FactoryBase
             %
             % 输出参数:
             %   info - 本构模型信息结构体
-            
+
             switch lower(model_type)
                 case {'elastic', '1'}
                     info = struct();
@@ -123,11 +123,11 @@ classdef Constitutive_Model_Factory < FactoryBase
             %
             % 输出参数:
             %   is_valid - 是否支持 (true/false)
-            
+
             if ischar(model_type)
                 types = Constitutive_Model_Factory.get_supported_types();
                 is_valid = any(strcmp(lower(model_type), types)) || ...
-                          any(strcmp(model_type, {'1', '2'}));
+                    any(strcmp(model_type, {'1', '2'}));
             elseif isnumeric(model_type)
                 is_valid = ismember(model_type, [1, 2]);
             else
@@ -143,6 +143,6 @@ classdef Constitutive_Model_Factory < FactoryBase
             %   Constitutive_Model_Factory.display_all_types()
             FactoryBase.display_all_types('Constitutive_Model_Factory', Constitutive_Model_Factory.get_supported_types());
         end
-        
+
     end
 end

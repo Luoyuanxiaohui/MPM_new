@@ -84,8 +84,8 @@ tic_boundary = tic;
 
 % 只有当边界类型不是'none'时才应用边界条件
 if ~strcmp(solver.boundary_type, 'none')
-    % 应用位移增量边界条件（在P2G阶段设置位移增量）
-    Grid = Boundary_Conditions.apply_displacement_boundary(Grid);
+    % 应用位移增量边界条件
+    Grid = Boundary_Conditions.apply_displacement_boundary(Grid, solver.dtime);
 end
 
 boundary_time = toc(tic_boundary);
@@ -126,12 +126,12 @@ if ~isempty(solver.projection_scheme) && solver.projection_scheme.enabled
         solver.projection_scheme = solver.projection_scheme.initialize_projection_grid(...
             Grid, Particle, solver.shape_function_type);
     end
-    
+
     % 每个时间步重新计算投影网格形函数（因为质点位置变化）
     solver.projection_scheme.projection_grid = ...
         solver.projection_scheme.projection_grid.compute_shape_functions(...
         Particle, solver.shape_function_type);
-    
+
     % 应用投影方案 (HE(2025)公式28-29)，传递形函数类型
     modified_strain_increment = solver.projection_scheme.apply_projection(...
         strain_increment, Particle, Grid, solver.shape_function_type);
@@ -147,8 +147,7 @@ Particle = Particle.update_stress_direct(modified_strain_increment);
 constitutive_time = toc(tic_constitutive);
 solver.performance_manager = solver.performance_manager.update_performance_stats('Constitutive', constitutive_time);
 
-%% 9. 更新求解器状态
-solver.current_step = solver.current_step + 1;
-solver.total_time = solver.current_step * solver.dtime;
+%% 9. 更新求解器状态（由MPM_Simulation统一管理）
+% 这里不需要重复更新，避免时间不一致
 
 end

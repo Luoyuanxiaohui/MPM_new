@@ -200,7 +200,7 @@ classdef Grid_2D
 
             % 使用统一配置的标签
             PlotConfig.add_labels('X', 'Y');
-            
+
             % 返回第一个句柄
             h = h1;
         end
@@ -231,7 +231,7 @@ classdef Grid_2D
             if ~isempty(obj.Fixed_Vy)
                 fixed_nodes = [fixed_nodes; obj.Fixed_Vy(:,1)];
             end
-            
+
             velocity_nodes = [];
             if ~isempty(obj.Velocity_Vx)
                 velocity_nodes = [velocity_nodes; obj.Velocity_Vx(:,1)];
@@ -239,7 +239,7 @@ classdef Grid_2D
             if ~isempty(obj.Velocity_Vy)
                 velocity_nodes = [velocity_nodes; obj.Velocity_Vy(:,1)];
             end
-            
+
             all_boundary_nodes = unique([fixed_nodes; velocity_nodes]);
 
             % 使用单个图形对象绘制所有边界标记
@@ -258,7 +258,7 @@ classdef Grid_2D
                 % 检查该节点在哪些方向被固定
                 is_fixed_x = ~isempty(obj.Fixed_Vx) && ismember(node_idx, obj.Fixed_Vx(:,1));
                 is_fixed_y = ~isempty(obj.Fixed_Vy) && ismember(node_idx, obj.Fixed_Vy(:,1));
-                
+
                 % 检查该节点在哪些方向有速度边界
                 is_velocity_x = ~isempty(obj.Velocity_Vx) && ismember(node_idx, obj.Velocity_Vx(:,1));
                 is_velocity_y = ~isempty(obj.Velocity_Vy) && ismember(node_idx, obj.Velocity_Vy(:,1));
@@ -410,14 +410,14 @@ classdef Grid_2D
             if nargin < 3
                 json_name = 'Grid_2D.json';
             end
-            
+
             % 确保路径以分隔符结尾
             if ~isempty(json_path) && json_path(end) ~= filesep
                 json_path = [json_path, filesep];
             end
-            
+
             json_file = fullfile(json_path, json_name);
-            
+
             % 创建JSON数据结构
             data = struct();
             data.total_time = 0;  % 总时间（参考代码格式）
@@ -431,10 +431,10 @@ classdef Grid_2D
             data.Fixed_Vx = [-1, -1, -1];   % 固定边界（参考代码格式）
             data.Fixed_Vy = [-1, -1, -1];   % 固定边界（参考代码格式）
             data.dx_ratio = 2;              % 网格比例（参考代码格式）
-            
+
             % 将数据编码为JSON字符串
             json_str = jsonencode(data);
-            
+
             % 写入文件
             fid = fopen(json_file, 'w+');
             if fid == -1
@@ -442,7 +442,7 @@ classdef Grid_2D
             end
             fwrite(fid, json_str, 'char');
             fclose(fid);
-            
+
             fprintf('网格数据已输出到: %s\n', json_file);
         end
 

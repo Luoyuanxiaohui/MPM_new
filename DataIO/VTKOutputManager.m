@@ -111,24 +111,8 @@ classdef VTKOutputManager < OutputManagerBase
                         vtk_data.p = -(sig(:,1) + sig(:,2)) / 2;
                     end
 
-                    % 使用实际求解的密度
-                    if ~isempty(Particle.particle_density)
-                        vtk_data.rho = Particle.particle_density;
-                    else
-                        % 如果密度为空，使用材料参数中的密度
-                        if ~isempty(Particle.material_parameters)
-                            if isa(Particle.material_parameters, 'Material_Parameters')
-                                vtk_data.rho = Particle.material_parameters.rho * ones(size(Particle.particles_coord, 1), 1);
-                            else
-                                % 材料对象数组
-                                rho_array = zeros(size(Particle.particles_coord, 1), 1);
-                                for i = 1:size(Particle.particles_coord, 1)
-                                    rho_array(i) = Particle.material_parameters(i).rho;
-                                end
-                                vtk_data.rho = rho_array;
-                            end
-                        end
-                    end
+                    % 密度在MPM计算中需要更新，但在VTK输出中是冗余的
+                    % 移除密度输出以减少文件大小和计算开销
 
                     % 计算等效塑性应变、剪应力和垂直应力
                     plastic_strain = Particle.particle_plastic_strain;
@@ -258,10 +242,10 @@ classdef VTKOutputManager < OutputManagerBase
             %   file_index - 文件序号
             %   time - 时间
             %   filename - 文件名
-            
+
             % 创建新的时间步记录
             new_record = struct('file_index', file_index, 'time', time, 'filename', filename);
-            
+
             % 添加到时间步记录数组
             if isempty(obj.time_steps)
                 obj.time_steps = new_record;

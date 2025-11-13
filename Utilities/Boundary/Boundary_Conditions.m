@@ -28,29 +28,29 @@ classdef Boundary_Conditions
             %
             % 说明:
             %   预计算左、右、上、下边界的节点索引，用于高效边界条件处理
-            
+
             if nargin < 2
                 bound_thickness = 3;  % 默认边界厚度
             end
-            
+
             Grid.boundary_node_indices = struct();
-            
+
             % 左边界
             left_indices = find(Grid.grid_nodes(:,1) <= Grid.grid_limits(1) + bound_thickness * Grid.grid_size(1));
             Grid.boundary_node_indices.left = left_indices;
-            
+
             % 右边界
             right_indices = find(Grid.grid_nodes(:,1) >= Grid.grid_limits(2) - bound_thickness * Grid.grid_size(1));
             Grid.boundary_node_indices.right = right_indices;
-            
+
             % 下边界
             bottom_indices = find(Grid.grid_nodes(:,2) <= Grid.grid_limits(3) + bound_thickness * Grid.grid_size(2));
             Grid.boundary_node_indices.bottom = bottom_indices;
-            
+
             % 上边界
             top_indices = find(Grid.grid_nodes(:,2) >= Grid.grid_limits(4) - bound_thickness * Grid.grid_size(2));
             Grid.boundary_node_indices.top = top_indices;
-            
+
             fprintf('预计算边界节点完成: 左边界 %d 节点, 右边界 %d 节点, 下边界 %d 节点, 上边界 %d 节点\n', ...
                 length(left_indices), length(right_indices), length(bottom_indices), length(top_indices));
         end
@@ -105,7 +105,7 @@ classdef Boundary_Conditions
 
             % 输出调试信息
             fprintf('设置边界条件: %s, 找到 %d 个节点\n', boundary_type, length(nodes));
-            
+
 
             % 应用边界条件 - 向量化优化
             if fixed_dof(1)
@@ -202,152 +202,27 @@ classdef Boundary_Conditions
             end
         end
 
-        %% # 应用边界条件方法
-        function Grid = apply_boundary_conditions(Grid, boundary_type)
-            % apply_boundary_conditions - 应用边界条件到网格节点
+        %% # 应用位移增量边界条件（向量化优化版本）
+        function Grid = apply_displacement_boundary(Grid, dtime)
+            % apply_displacement_boundary - 应用位移增量边界条件（向量化优化）
             %
             % 语法:
-            %   Grid = Boundary_Conditions.apply_boundary_conditions(Grid, boundary_type)
+            %   Grid = Boundary_Conditions.apply_displacement_boundary(Grid)
+            %   Grid = Boundary_Conditions.apply_displacement_boundary(Grid, dtime)
             %
             % 输入参数:
             %   Grid - Grid_2D对象
-            %   boundary_type - 边界类型 ('bounce' - 反弹边界, 'fixed' - 固定边界)
+            %   dtime - 时间步长（可选，默认1e-4）
             %
             % 输出参数:
             %   Grid - 更新后的Grid_2D对象
             %
             % 说明:
-            %   应用指定的边界条件类型到网格节点
+            %   应用Grid中设置的位移增量边界条件，使用向量化优化
 
-            % 首先应用Grid中设置的位移增量边界条件
-            Grid = Boundary_Conditions.apply_displacement_boundary(Grid);
-
-            % 然后应用指定的边界类型
-            switch boundary_type
-                case 'bounce'
-                    Grid = Boundary_Conditions.apply_bounce_boundary(Grid);
-                case 'fixed'
-                    Grid = Boundary_Conditions.apply_fixed_boundary(Grid);
-                otherwise
-                    warning('未知边界类型: %s，使用默认反弹边界', boundary_type);
-                    Grid = Boundary_Conditions.apply_bounce_boundary(Grid);
+            if nargin < 2
+                dtime = 1e-4; % 默认时间步长
             end
-        end
-
-        %% # 应用反弹边界条件
-        function Grid = apply_bounce_boundary(Grid)
-            % apply_bounce_boundary - 应用反弹边界条件
-            %
-            % 语法:
-            %   Grid = Boundary_Conditions.apply_bounce_boundary(Grid)
-            %
-            % 输入参数:
-            %   Grid - Grid_2D对象
-            %
-            % 输出参数:
-            %   Grid - 更新后的Grid_2D对象
-            %
-            % 说明:
-            %   使用Grid预计算的边界节点索引应用反弹边界条件
-
-            % 检查边界节点索引是否已计算
-            if isempty(Grid.boundary_node_indices) || ~isfield(Grid.boundary_node_indices, 'left')
-                % 如果没有预计算边界索引，直接返回
-                warning('边界节点索引未预计算，无法应用反弹边界条件');
-                return;
-            end
-
-            % 使用预计算的边界节点索引应用反弹边界条件（向量化优化）
-            % 左边界 - 防止向左运动
-            left_nodes = Grid.boundary_node_indices.left;
-            left_vel_x = Grid.grid_velocity(left_nodes, 1);
-            left_negative_mask = left_vel_x < 0;
-            if any(left_negative_mask)
-                Grid.grid_velocity(left_nodes(left_negative_mask), 1) = 0;
-                Grid.grid_momentum(left_nodes(left_negative_mask), 1) = 0;
-            end
-
-            % 右边界 - 防止向右运动
-            right_nodes = Grid.boundary_node_indices.right;
-            right_vel_x = Grid.grid_velocity(right_nodes, 1);
-            right_positive_mask = right_vel_x > 0;
-            if any(right_positive_mask)
-                Grid.grid_velocity(right_nodes(right_positive_mask), 1) = 0;
-                Grid.grid_momentum(right_nodes(right_positive_mask), 1) = 0;
-            end
-
-            % 下边界 - 防止向下运动
-            bottom_nodes = Grid.boundary_node_indices.bottom;
-            bottom_vel_y = Grid.grid_velocity(bottom_nodes, 2);
-            bottom_negative_mask = bottom_vel_y < 0;
-            if any(bottom_negative_mask)
-                Grid.grid_velocity(bottom_nodes(bottom_negative_mask), 2) = 0;
-                Grid.grid_momentum(bottom_nodes(bottom_negative_mask), 2) = 0;
-            end
-
-            % 上边界 - 防止向上运动
-            top_nodes = Grid.boundary_node_indices.top;
-            top_vel_y = Grid.grid_velocity(top_nodes, 2);
-            top_positive_mask = top_vel_y > 0;
-            if any(top_positive_mask)
-                Grid.grid_velocity(top_nodes(top_positive_mask), 2) = 0;
-                Grid.grid_momentum(top_nodes(top_positive_mask), 2) = 0;
-            end
-        end
-
-
-        %% # 应用固定边界条件
-        function Grid = apply_fixed_boundary(Grid)
-            % apply_fixed_boundary - 应用固定边界条件
-            %
-            % 语法:
-            %   Grid = Boundary_Conditions.apply_fixed_boundary(Grid)
-            %
-            % 输入参数:
-            %   Grid - Grid_2D对象
-            %
-            % 输出参数:
-            %   Grid - 更新后的Grid_2D对象
-            %
-            % 说明:
-            %   使用Grid预计算的边界节点索引应用固定边界条件
-
-            % 检查边界节点索引是否已计算
-            if isempty(Grid.boundary_node_indices) || ~isfield(Grid.boundary_node_indices, 'left')
-                % 如果没有预计算边界索引，直接返回
-                warning('边界节点索引未预计算，无法应用固定边界条件');
-                return;
-            end
-
-            % 使用预计算的边界节点索引应用固定边界条件（优化版）
-            % 动态计算所有边界节点的并集
-            all_boundary_nodes = unique([Grid.boundary_node_indices.left;
-                Grid.boundary_node_indices.right;
-                Grid.boundary_node_indices.bottom;
-                Grid.boundary_node_indices.top]);
-
-            % 向量化设置速度和动量为零
-            Grid.grid_velocity(all_boundary_nodes, :) = 0;
-            Grid.grid_momentum(all_boundary_nodes, :) = 0;
-        end
-
-
-        %% # 在P2G阶段应用固定边界条件
-        function Grid = apply_fixed_boundary_P2G(Grid, dtime)
-            % apply_fixed_boundary_P2G - 在P2G阶段应用固定边界条件
-            %
-            % 语法:
-            %   Grid = Boundary_Conditions.apply_fixed_boundary_P2G(Grid, dtime)
-            %
-            % 输入参数:
-            %   Grid - Grid_2D对象
-            %   dtime - 时间步长
-            %
-            % 输出参数:
-            %   Grid - 更新后的Grid_2D对象
-            %
-            % 说明:
-            %   在P2G映射阶段应用固定边界条件，直接设置位移增量（参考代码做法）
 
             % x方向固定边界 - 向量化优化
             if ~isempty(Grid.Fixed_Vx) && size(Grid.Fixed_Vx, 1) > 1
@@ -370,50 +245,9 @@ classdef Boundary_Conditions
             end
         end
 
-        %% # 应用位移增量边界条件
-        function Grid = apply_displacement_boundary(Grid)
-            % apply_displacement_boundary - 应用位移增量边界条件
-            %
-            % 语法:
-            %   Grid = Boundary_Conditions.apply_displacement_boundary(Grid)
-            %
-            % 输入参数:
-            %   Grid - Grid_2D对象
-            %
-            % 输出参数:
-            %   Grid - 更新后的Grid_2D对象
-            %
-            % 说明:
-            %   应用Grid中设置的位移增量边界条件
-            
-            % 应用x方向固定边界
-            if ~isempty(Grid.Fixed_Vx) && size(Grid.Fixed_Vx, 1) > 1
-                for k = 1:size(Grid.Fixed_Vx, 1)
-                    node_idx = Grid.Fixed_Vx(k, 1);
-                    fixed_value = Grid.Fixed_Vx(k, 2);
-                    if node_idx <= Grid.grid_node_num
-                        Grid.grid_velocity(node_idx, 1) = fixed_value;
-                        Grid.grid_momentum(node_idx, 1) = Grid.grid_mass(node_idx) * fixed_value;
-                    end
-                end
-            end
-            
-            % 应用y方向固定边界
-            if ~isempty(Grid.Fixed_Vy) && size(Grid.Fixed_Vy, 1) > 1
-                for k = 1:size(Grid.Fixed_Vy, 1)
-                    node_idx = Grid.Fixed_Vy(k, 1);
-                    fixed_value = Grid.Fixed_Vy(k, 2);
-                    if node_idx <= Grid.grid_node_num
-                        Grid.grid_velocity(node_idx, 2) = fixed_value;
-                        Grid.grid_momentum(node_idx, 2) = Grid.grid_mass(node_idx) * fixed_value;
-                    end
-                end
-            end
-        end
-
-        %% # 应用速度边界条件
+        %% # 应用速度边界条件（向量化优化版本）
         function Grid = apply_velocity_boundary(Grid)
-            % apply_velocity_boundary - 应用速度边界条件
+            % apply_velocity_boundary - 应用速度边界条件（向量化优化）
             %
             % 语法:
             %   Grid = Boundary_Conditions.apply_velocity_boundary(Grid)
@@ -425,29 +259,27 @@ classdef Boundary_Conditions
             %   Grid - 更新后的Grid_2D对象
             %
             % 说明:
-            %   应用Grid中设置的速度边界条件
-            
-            % 应用x方向速度边界
+            %   应用Grid中设置的速度边界条件，使用向量化优化
+
+            % x方向速度边界 - 向量化优化
             if ~isempty(Grid.Velocity_Vx) && size(Grid.Velocity_Vx, 1) > 1
-                for k = 1:size(Grid.Velocity_Vx, 1)
-                    node_idx = Grid.Velocity_Vx(k, 1);
-                    velocity_value = Grid.Velocity_Vx(k, 2);
-                    if node_idx <= Grid.grid_node_num
-                        Grid.grid_velocity(node_idx, 1) = velocity_value;
-                        Grid.grid_momentum(node_idx, 1) = Grid.grid_mass(node_idx) * velocity_value;
-                    end
+                valid_indices = Grid.Velocity_Vx(:,1) <= Grid.grid_node_num;
+                if any(valid_indices)
+                    valid_nodes = Grid.Velocity_Vx(valid_indices, 1);
+                    velocity_values = Grid.Velocity_Vx(valid_indices, 2);
+                    Grid.grid_velocity(valid_nodes, 1) = velocity_values;
+                    Grid.grid_momentum(valid_nodes, 1) = Grid.grid_mass(valid_nodes) .* velocity_values;
                 end
             end
-            
-            % 应用y方向速度边界
+
+            % y方向速度边界 - 向量化优化
             if ~isempty(Grid.Velocity_Vy) && size(Grid.Velocity_Vy, 1) > 1
-                for k = 1:size(Grid.Velocity_Vy, 1)
-                    node_idx = Grid.Velocity_Vy(k, 1);
-                    velocity_value = Grid.Velocity_Vy(k, 2);
-                    if node_idx <= Grid.grid_node_num
-                        Grid.grid_velocity(node_idx, 2) = velocity_value;
-                        Grid.grid_momentum(node_idx, 2) = Grid.grid_mass(node_idx) * velocity_value;
-                    end
+                valid_indices = Grid.Velocity_Vy(:,1) <= Grid.grid_node_num;
+                if any(valid_indices)
+                    valid_nodes = Grid.Velocity_Vy(valid_indices, 1);
+                    velocity_values = Grid.Velocity_Vy(valid_indices, 2);
+                    Grid.grid_velocity(valid_nodes, 2) = velocity_values;
+                    Grid.grid_momentum(valid_nodes, 2) = Grid.grid_mass(valid_nodes) .* velocity_values;
                 end
             end
         end

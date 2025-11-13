@@ -13,7 +13,7 @@
 % 应力返回映射算法 (完整的区域划分):
 %   区域1: 主应力空间返回映射
 %   区域2: 线1返回映射 (σ₁ = σ₂)
-%   区域3: 线2返回映射 (σ₂ = σ₃)  
+%   区域3: 线2返回映射 (σ₂ = σ₃)
 %   区域4: 顶点返回映射
 %
 % 作者: Zi-Qi Luo
@@ -118,7 +118,7 @@ classdef MohrCoulomb_Model < Constitutive_Model_Base
 
             % 应力已经是4分量格式: [σ_xx, σ_yy, σ_z, σ_xy]
             stress_ref = stress_pred;
-            
+
             % 计算弹性预测应力 (使用总应变增量)
             % 弹性预测应力: σ_predict = σ_ref + D * Δε
             if nargin < 4 || isempty(strain_increment)
@@ -137,7 +137,7 @@ classdef MohrCoulomb_Model < Constitutive_Model_Base
             % 计算塑性应变增量和弹性应变增量（参考代码逻辑）
             % 塑性应变增量: d_plastic = (sig_predict - sig_correct) * Dinv
             plastic_strain_increment = (sig_predict - sig_correct) * Dinv;
-            
+
             % 计算弹性应变增量
             % 弹性应变增量 = 总应变增量 - 塑性应变增量
             elastic_strain_increment = strain_increment - plastic_strain_increment;
