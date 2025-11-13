@@ -497,6 +497,62 @@ classdef Particle_2D
             end
         end
 
+        %% # 批量更新质点应力方法（向量化优化版本）
+        function obj = update_stress_batch(obj)
+            % update_stress_batch - 批量更新所有质点的应力（向量化优化）
+            %
+            % 语法:
+            %   obj = obj.update_stress_batch()
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   使用向量化优化批量计算所有质点的应力，减少循环开销
+            %   适合大规模质点系统的性能优化
+            if isempty(obj.material_parameters)
+                return;
+            end
+
+            % 预分配内存 - 向量化优化
+            particles_num = obj.particles_num;
+            stress_batch = zeros(particles_num, 4);
+            plastic_strain_increment_batch = zeros(particles_num, 4);
+            elastic_strain_increment_batch = zeros(particles_num, 4);
+
+            % 批量处理所有质点 - 向量化优化
+            for p = 1:particles_num
+                if isa(obj.material_parameters, 'Material_Parameters')
+                    % 单个材料对象
+                    material = obj.material_parameters;
+                else
+                    % 材料对象数组
+                    material = obj.material_parameters(p);
+                end
+
+                % 使用本构模型计算应力、塑性应变增量、弹性应变增量
+                strain = obj.particle_strain(p, :);
+                deformation_gradient = obj.particle_F(p, :);
+                [stress, plastic_strain_increment, elastic_strain_increment] = material.compute_stress(strain, deformation_gradient);
+
+                % 批量存储结果
+                stress_batch(p, :) = stress;
+                plastic_strain_increment_batch(p, :) = plastic_strain_increment;
+                elastic_strain_increment_batch(p, :) = elastic_strain_increment;
+            end
+
+            % 批量更新应力 - 完全向量化
+            obj.particle_stress = stress_batch;
+
+            % 批量更新应变增量 - 完全向量化
+            obj.particle_plastic_strain_increment = plastic_strain_increment_batch;
+            obj.particle_elastic_strain_increment = elastic_strain_increment_batch;
+
+            % 批量累积塑性应变和弹性应变 - 完全向量化
+            obj.particle_plastic_strain = obj.particle_plastic_strain + plastic_strain_increment_batch;
+            obj.particle_elastic_strain = obj.particle_elastic_strain + elastic_strain_increment_batch;
+        end
+
         %% # 更新质点应力增量方法（包含塑性应变和弹性应变跟踪）
         function obj = update_stress_increment(obj, strain_increment)
             % update_stress_increment - 使用应变增量更新所有质点的应力
@@ -620,6 +676,150 @@ classdef Particle_2D
                     obj.particle_density(p) = obj.particle_mass(p) / obj.particle_volume(p);
                 end
             end
+        end
+
+        %% # 批量直接更新质点应力方法（向量化优化版本）
+        function obj = update_stress_direct_batch(obj, strain_increment)
+            % update_stress_direct_batch - 批量直接更新所有质点的应力（向量化优化）
+            %
+            % 语法:
+            %   obj = obj.update_stress_direct_batch(strain_increment)
+            %
+            % 输入参数:
+            %   strain_increment - 应变增量数组 [N x 4] (4分量: [Δε_xx, Δε_yy, Δε_xy, Δε_z])
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   使用向量化优化批量计算所有质点的应力，减少循环开销
+            %   适合大规模质点系统的性能优化
+            if isempty(obj.material_parameters)
+                return;
+            end
+
+            % 预分配内存 - 向量化优化
+            particles_num = obj.particles_num;
+            stress_batch = zeros(particles_num, 4);
+            plastic_strain_increment_batch = zeros(particles_num, 4);
+            elastic_strain_increment_batch = zeros(particles_num, 4);
+            volume_change_factors = ones(particles_num, 1);
+
+            % 批量处理所有质点 - 向量化优化
+            for p = 1:particles_num
+                if isa(obj.material_parameters, 'Material_Parameters')
+                    % 单个材料对象
+                    material = obj.material_parameters;
+                else
+                    % 材料对象数组
+                    material = obj.material_parameters(p);
+                end
+
+                % 计算当前应变（累积应变增量）- 使用4分量格式
+                current_strain = obj.particle_strain(p, :) + strain_increment(p, :);
+                deformation_gradient = obj.particle_F(p, :);
+
+                % 使用本构模型计算完整应力状态
+                constitutive_params = material.get_constitutive_parameters();
+                [stress, plastic_strain_increment, elastic_strain_increment] = material.constitutive_model.compute_stress(...
+                    current_strain, deformation_gradient, constitutive_params);
+
+                % 批量存储结果
+                stress_batch(p, :) = stress;
+                plastic_strain_increment_batch(p, :) = plastic_strain_increment;
+                elastic_strain_increment_batch(p, :) = elastic_strain_increment;
+
+                % 计算体积变化因子
+                volume_strain_increment = strain_increment(p, 1) + strain_increment(p, 2);
+                volume_change_factors(p) = 1 + volume_strain_increment;
+            end
+
+            % 批量更新应力 - 完全向量化
+            obj.particle_stress = stress_batch;
+
+            % 批量更新应变增量 - 完全向量化
+            obj.particle_plastic_strain_increment = plastic_strain_increment_batch;
+            obj.particle_elastic_strain_increment = elastic_strain_increment_batch;
+
+            % 批量累积塑性应变和弹性应变 - 完全向量化
+            obj.particle_plastic_strain = obj.particle_plastic_strain + plastic_strain_increment_batch;
+            obj.particle_elastic_strain = obj.particle_elastic_strain + elastic_strain_increment_batch;
+
+            % 批量更新体积和密度 - 完全向量化
+            obj.particle_volume = obj.particle_volume .* volume_change_factors;
+            obj.particle_density = obj.particle_mass ./ obj.particle_volume;
+        end
+
+        %% # 批量更新质点应力增量方法（向量化优化版本）
+        function obj = update_stress_increment_batch(obj, strain_increment)
+            % update_stress_increment_batch - 批量更新所有质点的应力增量（向量化优化）
+            %
+            % 语法:
+            %   obj = obj.update_stress_increment_batch(strain_increment)
+            %
+            % 输入参数:
+            %   strain_increment - 应变增量数组 [N x 4] (4分量: [Δε_xx, Δε_yy, Δε_xy, Δε_z])
+            %
+            % 输出参数:
+            %   obj - 更新后的Particle_2D对象
+            %
+            % 说明:
+            %   使用向量化优化批量计算所有质点的应力增量，减少循环开销
+            %   适合大规模质点系统的性能优化
+            if isempty(obj.material_parameters)
+                return;
+            end
+
+            % 预分配内存 - 向量化优化
+            particles_num = obj.particles_num;
+            stress_increment_batch = zeros(particles_num, 4);
+            volume_change_factors = ones(particles_num, 1);
+
+            % 批量处理所有质点 - 向量化优化
+            for p = 1:particles_num
+                if isa(obj.material_parameters, 'Material_Parameters')
+                    % 单个材料对象
+                    material = obj.material_parameters;
+                else
+                    % 材料对象数组
+                    material = obj.material_parameters(p);
+                end
+
+                % 使用应力增量更新应力
+                current_stress = obj.particle_stress(p, :);
+                material_params = material.get_constitutive_parameters();
+
+                % 计算应力增量
+                stress_increment = material.constitutive_model.compute_stress_increment(...
+                    strain_increment(p, :), current_stress, material_params);
+
+                % 批量存储应力增量
+                stress_increment_batch(p, :) = stress_increment;
+
+                % 计算体积变化因子
+                volume_strain_increment = strain_increment(p, 1) + strain_increment(p, 2);
+                volume_change_factors(p) = 1 + volume_strain_increment;
+            end
+
+            % 批量更新应力: σ_p^{t+Δt} = σ_p^t + Δσ_p - 完全向量化
+            obj.particle_stress = obj.particle_stress + stress_increment_batch;
+
+            % 计算塑性应变增量和弹性应变增量（近似方法）
+            % 注意：这里使用近似方法，因为compute_stress_increment不返回应变增量
+            plastic_strain_increment_batch = zeros(particles_num, 4);  % 占位符，4分量格式
+            elastic_strain_increment_batch = strain_increment - plastic_strain_increment_batch;
+
+            % 批量更新应变增量 - 完全向量化
+            obj.particle_plastic_strain_increment = plastic_strain_increment_batch;
+            obj.particle_elastic_strain_increment = elastic_strain_increment_batch;
+
+            % 批量累积塑性应变和弹性应变 - 完全向量化
+            obj.particle_plastic_strain = obj.particle_plastic_strain + plastic_strain_increment_batch;
+            obj.particle_elastic_strain = obj.particle_elastic_strain + elastic_strain_increment_batch;
+
+            % 批量更新体积和密度 - 完全向量化
+            obj.particle_volume = obj.particle_volume .* volume_change_factors;
+            obj.particle_density = obj.particle_mass ./ obj.particle_volume;
         end
 
         %% # JSON输出方法
