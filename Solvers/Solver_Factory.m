@@ -5,10 +5,10 @@
 % 作者: Zi-Qi Luo
 % 学校: 南京大学
 % 创建时间: 2025年10月 写于香港理工大学深圳研究院
-% 最后更新时间: 2025年11月4日
+% 最后更新时间: 2025年11月12日
 % ================================================================
 
-classdef Solver_Factory
+classdef Solver_Factory < FactoryBase
     %% # 求解器工厂类 - 管理所有求解器类型
     % 采用工厂模式设计，便于添加新的求解器类型
 
@@ -16,20 +16,20 @@ classdef Solver_Factory
         % 支持的求解器类型
         EXPLICIT = 'explicit';
         IMPLICIT = 'implicit';
-        USL = 'usl';
-        MUSL = 'musl';
     end
 
     methods (Static)
-        %% # 创建求解器方法
-        function solver_func = create_solver(solver_type)
-            % create_solver - 根据求解器类型创建对应的求解器函数句柄
+        %% # 创建求解器方法 (统一接口)
+        function solver_func = create(solver_type, config)
+            % create - 根据求解器类型创建对应的求解器函数句柄
             %
             % 语法:
-            %   solver_func = Solver_Factory.create_solver(solver_type)
+            %   solver_func = Solver_Factory.create(solver_type)
+            %   solver_func = Solver_Factory.create(solver_type, config)
             %
             % 输入参数:
-            %   solver_type - 求解器类型 ('explicit', 'implicit', 'usl', 'musl')
+            %   solver_type - 求解器类型 ('explicit', 'implicit')
+            %   config - 配置结构体 (可选)
             %
             % 输出参数:
             %   solver_func - 求解器函数句柄
@@ -37,21 +37,22 @@ classdef Solver_Factory
             % 说明:
             %   根据求解器类型创建对应的求解器函数句柄
 
+            % 验证类型是否支持
+            if ~Solver_Factory.is_type_supported(solver_type)
+                FactoryError.unsupported_type(solver_type);
+            end
+
             switch solver_type
                 case Solver_Factory.EXPLICIT
                     solver_func = @MPM_Explicit_Solver_2D;
-                case Solver_Factory.MUSL
-                    solver_func = @MPM_Explicit_Solver_2D; % 当前使用相同的显式求解器
-                case Solver_Factory.USL
-                    solver_func = @MPM_Explicit_Solver_2D; % 当前使用相同的显式求解器
                 case Solver_Factory.IMPLICIT
                     error('隐式求解器尚未实现，请使用显式求解器');
                 otherwise
-                    error('不支持的求解器类型: %s', solver_type);
+                    FactoryError.unsupported_type(solver_type);
             end
         end
 
-        %% # 获取支持的求解器类型列表
+        %% # 获取支持的求解器类型列表 (统一接口)
         function types = get_supported_types()
             % get_supported_types - 获取支持的求解器类型列表
             %
@@ -61,18 +62,16 @@ classdef Solver_Factory
             % 输出参数:
             %   types - 支持的求解器类型列表
             types = {
-                Solver_Factory.EXPLICIT, ...
-                Solver_Factory.MUSL, ...
-                Solver_Factory.USL
+                Solver_Factory.EXPLICIT
                 };
         end
 
-        %% # 获取求解器信息
-        function info = get_solver_info(solver_type)
-            % get_solver_info - 获取指定求解器的详细信息
+        %% # 获取求解器信息 (统一接口)
+        function info = get_type_info(solver_type)
+            % get_type_info - 获取指定求解器的详细信息
             %
             % 语法:
-            %   info = Solver_Factory.get_solver_info(solver_type)
+            %   info = Solver_Factory.get_type_info(solver_type)
             %
             % 输入参数:
             %   solver_type - 求解器类型
@@ -83,22 +82,8 @@ classdef Solver_Factory
                 case Solver_Factory.EXPLICIT
                     info = struct();
                     info.type_name = Solver_Factory.EXPLICIT;
-                    info.description = '显式求解器 (MUSL算法)';
+                    info.description = '显式求解器';
                     info.algorithm = 'MUSL';
-                    info.stability = '条件稳定';
-                    info.implementation = '已实现';
-                case Solver_Factory.MUSL
-                    info = struct();
-                    info.type_name = Solver_Factory.MUSL;
-                    info.description = '显式求解器 (MUSL算法)';
-                    info.algorithm = 'MUSL';
-                    info.stability = '条件稳定';
-                    info.implementation = '已实现';
-                case Solver_Factory.USL
-                    info = struct();
-                    info.type_name = Solver_Factory.USL;
-                    info.description = '显式求解器 (USL算法)';
-                    info.algorithm = 'USL';
                     info.stability = '条件稳定';
                     info.implementation = '已实现';
                 case Solver_Factory.IMPLICIT
@@ -109,42 +94,34 @@ classdef Solver_Factory
                     info.stability = '无条件稳定';
                     info.implementation = '未实现';
                 otherwise
-                    error('不支持的求解器类型: %s', solver_type);
+                    FactoryError.unsupported_type(solver_type);
             end
         end
 
-        %% # 验证求解器类型
-        function is_valid = validate_solver_type(solver_type)
-            % validate_solver_type - 验证求解器类型是否有效
+        %% # 验证求解器类型 (统一接口)
+        function is_valid = is_type_supported(solver_type)
+            % is_type_supported - 验证求解器类型是否支持
             %
             % 语法:
-            %   is_valid = Solver_Factory.validate_solver_type(solver_type)
+            %   is_valid = Solver_Factory.is_type_supported(solver_type)
             %
             % 输入参数:
             %   solver_type - 求解器类型
             %
             % 输出参数:
-            %   is_valid - 是否有效 (true/false)
+            %   is_valid - 是否支持 (true/false)
             types = Solver_Factory.get_supported_types();
             is_valid = any(strcmp(solver_type, types));
         end
 
-        %% # 显示所有支持的求解器信息
-        function display_all_solvers()
-            % display_all_solvers - 显示所有支持的求解器信息
+        %% # 显示所有支持的求解器信息 (统一接口)
+        function display_all_types()
+            % display_all_types - 显示所有支持的求解器信息
             %
             % 语法:
-            %   Solver_Factory.display_all_solvers()
-            fprintf('\n=== 支持的求解器类型 ===\n');
-            types = Solver_Factory.get_supported_types();
-            for i = 1:length(types)
-                info = Solver_Factory.get_solver_info(types{i});
-                fprintf('%d. %s\n', i, info.type_name);
-                fprintf('   描述: %s\n', info.description);
-                fprintf('   算法: %s\n', info.algorithm);
-                fprintf('   稳定性: %s\n', info.stability);
-                fprintf('   实现状态: %s\n\n', info.implementation);
-            end
+            %   Solver_Factory.display_all_types()
+            FactoryBase.display_all_types('求解器工厂', Solver_Factory.get_supported_types());
         end
+        
     end
 end

@@ -96,25 +96,30 @@ classdef StaticVisualizer
         end
 
         %% # 绘制指定时间步云图
-        function plot_timestep_cloud(obj, step, field_name, Grid, data_dir)
+        function plot_timestep_cloud(obj, step, field_name, Grid, data_dir, case_type)
             % plot_timestep_cloud - 绘制指定时间步云图
             %
             % 语法:
             %   obj.plot_timestep_cloud(step, field_name, Grid)
             %   obj.plot_timestep_cloud(step, field_name, Grid, data_dir)
+            %   obj.plot_timestep_cloud(step, field_name, Grid, data_dir, case_type)
             %
             % 输入参数:
             %   step - 时间步数
             %   field_name - 物理量名称
             %   Grid - Grid_2D对象
             %   data_dir - 数据目录 (包含HDF5文件的目录)
+            %   case_type - 案例类型（可选）
             if nargin < 5
                 data_dir = './output';
+            end
+            if nargin < 6
+                case_type = DirectoryManager.CASE_BEAM; % 默认案例类型
             end
 
             % 创建HDF5输出管理器来加载数据
             hdf5_config = struct();
-            hdf5_config.output_dir = data_dir;
+            hdf5_config.case_type = case_type;
             hdf5_manager = HDF5OutputManager(hdf5_config);
             data = hdf5_manager.load_timestep_data(step);
             if isempty(data)
@@ -293,11 +298,12 @@ classdef StaticVisualizer
                 PlotConfig.get_field_title(field_name), step, time_value);
         end
         %% # 使用预加载数据绘制指定时间步云图
-        function plot_timestep_cloud_with_data(obj, step, field_name, Grid, data_dir, data)
+        function plot_timestep_cloud_with_data(obj, step, field_name, Grid, data_dir, data, case_type)
             % plot_timestep_cloud_with_data - 使用预加载数据绘制指定时间步云图
             %
             % 语法:
             %   obj.plot_timestep_cloud_with_data(step, field_name, Grid, data_dir, data)
+            %   obj.plot_timestep_cloud_with_data(step, field_name, Grid, data_dir, data, case_type)
             %
             % 输入参数:
             %   step - 时间步数
@@ -305,6 +311,7 @@ classdef StaticVisualizer
             %   Grid - Grid_2D对象
             %   data_dir - 数据目录 (用于保存路径)
             %   data - 预加载的数据结构
+            %   case_type - 案例类型（可选）
             %
             % 说明:
             %   与plot_timestep_cloud功能相同，但使用预加载数据避免重复读取HDF5文件

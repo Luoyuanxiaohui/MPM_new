@@ -5,7 +5,7 @@
 % 作者: Zi-Qi Luo
 % 学校: 南京大学
 % 创建时间: 2025年10月 写于香港理工大学深圳研究院
-% 最后更新时间: 2025年11月4日
+% 最后更新时间: 2025年11月13日
 % ================================================================
 classdef MPM_Simulation
     %% # MPM模拟控制器类 - 主控制器，专注于模拟流程管理
@@ -16,9 +16,9 @@ classdef MPM_Simulation
         total_time = 0.0;       % 当前时间
         target_total_time = 5.0; % 目标总时间
         gravity = [0.0, -9.8];  % 重力加速度
-        enable_CFL = false;     % CFL条件开关 (默认关闭)
+        enable_CFL = false;     % CFL条件开关 (默认关闭，现在只用于初始检查)
         CFL_number = 0.1;       % CFL数 (默认0.1)
-        cfl_output_interval = 100; % CFL信息输出间隔 (默认100步)
+        cfl_output_interval = 100; % CFL信息输出间隔 (保留属性以确保向后兼容)
 
         % 性能管理器
         performance_manager = [];   % PerformanceManager对象
@@ -65,24 +65,33 @@ classdef MPM_Simulation
             %   simulation = MPM_Simulation(dtime)
             %   simulation = MPM_Simulation(dtime, gravity)
             %   simulation = MPM_Simulation(dtime, gravity, solver_type)
+            %   simulation = MPM_Simulation(config)  % 使用ConfigManager配置
             %
             % 输入参数:
             %   dtime - 时间步长 (可选)
             %   gravity - 重力加速度向量 [gx, gy] (可选)
             %   solver_type - 求解器类型 (可选)
+            %   config - ConfigManager创建的配置结构体 (可选)
             %
             % 输出参数:
             %   simulation - MPM_Simulation对象
 
-            % 解析输入参数
-            if nargin >= 1
-                obj.dtime = varargin{1};
-            end
-            if nargin >= 2
-                obj.gravity = varargin{2};
-            end
-            if nargin >= 3
-                obj.solver_type = varargin{3};
+            % 使用ConfigManager处理配置
+            if nargin == 1 && isstruct(varargin{1})
+                % 使用配置结构体
+                config = varargin{1};
+                obj = obj.apply_config(config);
+            else
+                % 使用传统参数方式
+                if nargin >= 1
+                    obj.dtime = varargin{1};
+                end
+                if nargin >= 2
+                    obj.gravity = varargin{2};
+                end
+                if nargin >= 3
+                    obj.solver_type = varargin{3};
+                end
             end
 
             % 初始化性能管理器
@@ -104,9 +113,10 @@ classdef MPM_Simulation
             %
             % 语法:
             %   obj = obj.set_solver_parameters('dtime', 1e-4, 'gravity', [0,-9.8])
+            %   obj = obj.set_solver_parameters(config)  % 使用ConfigManager配置
             %
             % 输入参数:
-            %   varargin - 参数名值对，支持的参数包括:
+            %   varargin - 参数名值对或配置结构体，支持的参数包括:
             %       'dtime' - 时间步长
             %       'gravity' - 重力加速度向量 [gx, gy]
             %       'solver_type' - 求解器类型
@@ -114,54 +124,27 @@ classdef MPM_Simulation
             %       'constitutive_model' - 本构模型类型
             %       'shape_function_type' - 形函数类型
             %       'mapping_type' - 映射策略类型
-            %       'enable_CFL' - CFL条件开关
+            %       'enable_CFL' - CFL条件开关（现在只用于初始检查）
             %       'CFL_number' - CFL数
-            %       'cfl_output_interval' - CFL输出间隔
+            %       config - ConfigManager创建的配置结构体
             %
             % 输出参数:
             %   obj - 更新后的MPM_Simulation对象
 
-            for i = 1:2:length(varargin)
-                param_name = varargin{i};
-                param_value = varargin{i+1};
-
-                switch param_name
-                    case 'dtime'
-                        obj.dtime = param_value;
-                    case 'gravity'
-                        obj.gravity = param_value;
-                    case 'solver_type'
-                        obj.solver_type = param_value;
-                    case 'boundary_type'
-                        obj.boundary_type = param_value;
-                    case 'constitutive_model'
-                        obj.constitutive_model = param_value;
-                    case 'shape_function_type'
-                        obj.shape_function_type = param_value;
-                    case 'mapping_type'
-                        obj.mapping_type = param_value;
-                    case 'enable_CFL'
-                        obj.enable_CFL = param_value;
-                    case 'CFL_number'
-                        obj.CFL_number = param_value;
-                    case 'cfl_output_interval'
-                        obj.cfl_output_interval = param_value;
-                    case 'enable_vtk_output'
-                        obj.enable_vtk_output = param_value;
-                    case 'vtk_save_interval'
-                        obj.vtk_save_interval = param_value;
-                    case 'enable_hdf5_output'
-                        obj.enable_hdf5_output = param_value;
-                    case 'hdf5_save_interval'
-                        obj.hdf5_save_interval = param_value;
-                    case 'vtk_output_format'
-                        obj.vtk_output_format = param_value;
-                        % 可选值: 'xml'(推荐) 或 'legacy'
-                        % 'xml' - 生成.vtu文件，支持.pvd时间序列管理
-                        % 'legacy' - 生成.vtk文件，传统ASCII格式
-                    otherwise
-                        warning('未知参数: %s', param_name);
+            % 使用ConfigManager简化参数处理
+            if length(varargin) == 1 && isstruct(varargin{1})
+                % 使用配置结构体
+                config = varargin{1};
+                obj = obj.apply_config(config);
+            else
+                % 使用传统参数名值对
+                config = struct();
+                for i = 1:2:length(varargin)
+                    param_name = varargin{i};
+                    param_value = varargin{i+1};
+                    config.(param_name) = param_value;
                 end
+                obj = obj.apply_config(config);
             end
         end
 
@@ -242,6 +225,7 @@ classdef MPM_Simulation
             %   status - 求解器状态结构体，包含以下字段:
             %       dtime - 时间步长
             %       total_time - 总时间
+            %       target_total_time - 目标总时间
             %       current_step - 当前步数
             %       is_initialized - 是否已初始化
             %       solver_type - 求解器类型
@@ -249,17 +233,20 @@ classdef MPM_Simulation
             %       constitutive_model - 本构模型类型
             %       shape_function_type - 形函数类型
             %       mapping_type - 映射策略类型
+            %       enable_CFL - CFL条件开关
+            %       CFL_number - CFL数
             status.dtime = obj.dtime;
             status.total_time = obj.total_time;
+            status.target_total_time = obj.target_total_time;
             status.current_step = obj.current_step;
             status.is_initialized = obj.is_initialized;
             status.solver_type = obj.solver_type;
             status.boundary_type = obj.boundary_type;
             status.constitutive_model = obj.constitutive_model;
             status.shape_function_type = obj.shape_function_type;
-
             status.mapping_type = obj.mapping_type;
-
+            status.enable_CFL = obj.enable_CFL;
+            status.CFL_number = obj.CFL_number;
         end
 
         %% # 显示求解器信息方法
@@ -274,15 +261,17 @@ classdef MPM_Simulation
             fprintf('\n=== MPM求解器信息 ===\n');
             fprintf('时间步长: %.2e s\n', obj.dtime);
             fprintf('总时间: %.4f s\n', obj.total_time);
+            fprintf('目标总时间: %.4f s\n', obj.target_total_time);
             fprintf('当前步数: %d\n', obj.current_step);
             fprintf('求解器类型: %s\n', obj.solver_type);
             fprintf('映射策略类型: %s\n', obj.mapping_type);
-
             fprintf('边界类型: %s\n', obj.boundary_type);
             fprintf('本构模型: %s\n', obj.constitutive_model);
             fprintf('形函数类型: %s\n', obj.shape_function_type);
             fprintf('是否已初始化: %s\n', mat2str(obj.is_initialized));
             fprintf('重力: [%.1f, %.1f] m/s²\n', obj.gravity(1), obj.gravity(2));
+            fprintf('CFL条件: %s\n', mat2str(obj.enable_CFL));
+            fprintf('CFL数: %.2f\n', obj.CFL_number);
         end
 
         %% # 主求解器循环方法 - 基于总时间控制
@@ -310,12 +299,12 @@ classdef MPM_Simulation
             config = obj.parse_solver_config(varargin);
 
             % 初始化求解器
-            [obj, solver_func, total_start_time, progress_check_interval, cfl_check_interval] = ...
+            [obj, solver_func, total_start_time, progress_check_interval] = ...
                 obj.initialize_solver(config, Grid, Particle);
 
             % 执行主求解循环
             [obj, Grid, Particle, actual_total_steps] = obj.execute_main_loop(config, Grid, Particle, ...
-                solver_func, total_start_time, progress_check_interval, cfl_check_interval);
+                solver_func, total_start_time, progress_check_interval);
 
             % 完成模拟后处理
             obj = obj.finalize_simulation(config, actual_total_steps, total_start_time, Grid, Particle);
@@ -361,9 +350,6 @@ classdef MPM_Simulation
             if ~isfield(config, 'particle_region')
                 config.particle_region = [];
             end
-            if ~isfield(config, 'cfl_output_interval')
-                config.cfl_output_interval = 500;  % 增大CFL输出间隔，减少计算开销
-            end
             if ~isfield(config, 'output_dir')
                 config.output_dir = './output';
             end
@@ -398,22 +384,34 @@ classdef MPM_Simulation
             
             % 准备输出配置
             output_config = struct();
-            output_config.output_dir = config.output_dir;
-            output_config.case_type = 'default'; % 可以根据需要设置案例类型
             output_config.simulation_obj = obj;
             output_config.verbose = false; % 简化输出信息
+            
+            % 设置案例类型（从配置中获取或使用默认值）
+            if isfield(config, 'case_type')
+                output_config.case_type = config.case_type;
+            else
+                output_config.case_type = DirectoryManager.CASE_BEAM; % 默认案例类型
+            end
+            
+            % 设置输出目录
+            output_config.output_dir = DirectoryManager.get_case_output_dir(output_config.case_type);
+            
+            % 在创建输出管理器之前清理输出目录
+            % 保留目录结构，只删除文件，避免重复创建目录
+            DirectoryManager.clean_output_dir(output_config.case_type, 'keep_structure', true, 'recursive', true);
             
             % 根据配置创建输出管理器
             if config.enable_hdf5_output
                 output_config.save_interval = config.hdf5_save_interval;
-                hdf5_manager = obj.output_manager_factory.create_output_manager('hdf5', output_config);
+                hdf5_manager = obj.output_manager_factory.create('hdf5', output_config);
                 obj.output_managers{end+1} = hdf5_manager;
             end
             
             if config.enable_vtk_output
                 output_config.save_interval = config.vtk_save_interval;
                 output_config.vtk_output_format = config.vtk_output_format;
-                vtk_manager = obj.output_manager_factory.create_output_manager('vtk', output_config);
+                vtk_manager = obj.output_manager_factory.create('vtk', output_config);
                 obj.output_managers{end+1} = vtk_manager;
             end
             
@@ -434,6 +432,11 @@ classdef MPM_Simulation
             for i = 1:length(obj.output_managers)
                 try
                     output_manager = obj.output_managers{i};
+                    % 在调用输出管理器之前，更新其模拟对象引用
+                    % 确保输出管理器能够访问当前的模拟状态（特别是时间信息）
+                    if ismethod(output_manager, 'set_simulation_obj')
+                        output_manager.set_simulation_obj(obj);
+                    end
                     output_manager.save_data(step, Grid, Particle);
                 catch ME
                     warning('输出管理器 %d 处理失败 (时间步 %d): %s', i, step, ME.message);
@@ -474,6 +477,71 @@ classdef MPM_Simulation
             fprintf('模拟控制器已重置\n');
         end
 
+        %% # 应用配置方法
+        function obj = apply_config(obj, config)
+            % apply_config - 应用配置结构体到对象属性
+            %
+            % 输入参数:
+            %   config - 配置结构体
+            %
+            % 输出参数:
+            %   obj - 更新后的MPM_Simulation对象
+            
+            % 使用ErrorHandler验证配置
+            try
+                [is_valid, issues] = ConfigManager.validate_config(config, 'simulation');
+                if ~is_valid
+                    warning('配置验证发现问题: %s', strjoin(issues, '; '));
+                end
+            catch ME
+                warning('配置验证失败: %s', ME.message);
+            end
+            
+            % 应用配置参数
+            if isfield(config, 'dtime')
+                obj.dtime = config.dtime;
+            end
+            if isfield(config, 'gravity')
+                obj.gravity = config.gravity;
+            end
+            if isfield(config, 'solver_type')
+                obj.solver_type = config.solver_type;
+            end
+            if isfield(config, 'target_total_time')
+                obj.target_total_time = config.target_total_time;
+            end
+            if isfield(config, 'enable_CFL')
+                obj.enable_CFL = config.enable_CFL;
+            end
+            if isfield(config, 'CFL_number')
+                obj.CFL_number = config.CFL_number;
+            end
+            if isfield(config, 'boundary_type')
+                obj.boundary_type = config.boundary_type;
+            end
+            if isfield(config, 'constitutive_model')
+                obj.constitutive_model = config.constitutive_model;
+            end
+            if isfield(config, 'shape_function_type')
+                obj.shape_function_type = config.shape_function_type;
+            end
+            if isfield(config, 'mapping_type')
+                obj.mapping_type = config.mapping_type;
+            end
+            if isfield(config, 'enable_vtk_output')
+                obj.enable_vtk_output = config.enable_vtk_output;
+            end
+            if isfield(config, 'vtk_save_interval')
+                obj.vtk_save_interval = config.vtk_save_interval;
+            end
+            if isfield(config, 'enable_hdf5_output')
+                obj.enable_hdf5_output = config.enable_hdf5_output;
+            end
+            if isfield(config, 'hdf5_save_interval')
+                obj.hdf5_save_interval = config.hdf5_save_interval;
+            end
+        end
+
     end
 
     methods (Access = private)
@@ -493,15 +561,15 @@ classdef MPM_Simulation
             end
 
             if isempty(varargin)
-                % 使用target_total_time
-                config.total_time = obj.target_total_time;
+                % 使用target_total_time创建默认配置
+                config = ConfigManager.create_simulation_config('target_total_time', obj.target_total_time);
             elseif length(varargin) == 1
                 if isstruct(varargin{1})
                     % 使用配置结构体
                     config = varargin{1};
                 else
-                    % 使用总时间
-                    config.total_time = varargin{1};
+                    % 使用总时间创建配置
+                    config = ConfigManager.create_simulation_config('total_time', varargin{1});
                 end
             else
                 % 使用配置结构体
@@ -514,39 +582,27 @@ classdef MPM_Simulation
 
 
         %% # 处理CFL条件
-        function obj = handle_cfl_condition(obj, step, cfl_check_interval, cfl_output_interval, Grid, Particle)
+        function obj = handle_cfl_condition(obj, step, Grid, Particle)
             % handle_cfl_condition - 处理CFL条件检查和调整
             %
             % 输入参数:
             %   step - 当前步数
-            %   cfl_check_interval - CFL检查间隔
-            %   cfl_output_interval - CFL输出间隔
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
             %
             % 输出参数:
             %   obj - 更新后的MPM_Simulation对象
 
-            % 性能优化：减少CFL条件计算频率（每10步计算一次）
-            if obj.enable_CFL && (step == 1 || rem(step, cfl_check_interval) == 0)
+            % 只在第一步检查CFL条件，然后使用固定时间步长
+            if step == 1
                 [cfl_dtime, max_velocity, wave_speed] = obj.compute_CFL_condition(Grid, Particle);
-
-                % 情况1：CFL打开 - 自动调整
-                obj.dtime = cfl_dtime;
-
-                % 按指定间隔输出CFL信息
-                if rem(step, cfl_output_interval) == 0
-                    fprintf('CFL条件: 网格尺寸=%.6f, 最大速度=%.6f, 波速=%.6f, CFL时间步长=%.6e\n', ...
-                        min(Grid.grid_size), max_velocity, wave_speed, cfl_dtime);
-                end
-            elseif ~obj.enable_CFL && (step == 1 || rem(step, cfl_check_interval) == 0)
-                % 情况2：CFL关闭
-                [cfl_dtime, max_velocity, wave_speed] = obj.compute_CFL_condition(Grid, Particle);
-
+                
+                % 检查用户设置是否超过CFL限制
                 if obj.dtime > cfl_dtime
-                    % 用户设置超过CFL限制，强制使用CFL限制
-                    fprintf('警告：时间步长 %.6e 超过CFL限制 %.6e，强制使用CFL限制\n', obj.dtime, cfl_dtime);
-                    % obj.dtime = cfl_dtime;  % 注释掉强制使用CFL限制
+                    fprintf('警告：时间步长 %.6e 超过CFL限制 %.6e，建议减小时间步长\n', obj.dtime, cfl_dtime);
+                else
+                    fprintf('CFL条件检查: 网格尺寸=%.6f, 最大速度=%.6f, 波速=%.6f, CFL限制=%.6e, 当前步长=%.6e\n', ...
+                        min(Grid.grid_size), max_velocity, wave_speed, cfl_dtime, obj.dtime);
                 end
             end
         end
@@ -569,7 +625,7 @@ classdef MPM_Simulation
 
             % 性能优化：减少进度输出频率（按指定间隔且每1%进度）
             if rem(step, progress_interval) == 0 && (step - last_progress_output) >= progress_check_interval
-                % 动态计算实际进度，考虑CFL条件调整时间步长
+                % 使用固定时间步长计算进度
                 actual_progress = min(100, obj.total_time / total_time * 100);
                 % 计算当前累计CPU时间
                 current_cpu_time = toc(total_start_time);
@@ -581,7 +637,7 @@ classdef MPM_Simulation
 
 
         %% # 初始化求解器
-        function [obj, solver_func, total_start_time, progress_check_interval, cfl_check_interval] = initialize_solver(obj, config, Grid, Particle)
+        function [obj, solver_func, total_start_time, progress_check_interval] = initialize_solver(obj, config, Grid, Particle)
             % initialize_solver - 初始化求解器
             %
             % 输入参数:
@@ -595,7 +651,6 @@ classdef MPM_Simulation
             %   h_scatter - 图形对象句柄
             %   total_start_time - 总开始时间
             %   progress_check_interval - 进度检查间隔
-            %   cfl_check_interval - CFL检查间隔
 
             % 提取配置参数
             total_time = config.total_time;
@@ -604,15 +659,12 @@ classdef MPM_Simulation
             h_ax = config.h_ax;
             particle_region = config.particle_region;
 
-            % 计算初始总步数（CFL条件可能会调整时间步长）
-            initial_total_steps = round(total_time / obj.dtime);
-
             fprintf('开始MPM模拟...\n');
             fprintf('总时间: %.4f s, 时间步长: %.2e s, 求解器: %s, 形函数: %s\n', ...
                 total_time, obj.dtime, obj.solver_type, obj.shape_function_type);
 
             % 使用求解器工厂创建求解器
-            solver_func = Solver_Factory.create_solver(obj.solver_type);
+            solver_func = Solver_Factory.create(obj.solver_type);
 
             % 初始化输出管理器
             obj = obj.initialize_output_managers(config);
@@ -627,7 +679,7 @@ classdef MPM_Simulation
                 visualizer_config.h_fig = h_fig;
                 visualizer_config.h_ax = h_ax;
                 
-                obj.visualizer = VisualizerFactory.create_visualizer('realtime', visualizer_config);
+                obj.visualizer = VisualizerFactory.create('realtime', visualizer_config);
             else
                 obj.visualizer = [];
             end
@@ -636,15 +688,13 @@ classdef MPM_Simulation
             total_start_time = tic;
 
             % 性能优化：预计算进度输出间隔
-            progress_check_interval = max(1, round(initial_total_steps/100)); % 每1%进度检查一次
-
-            % 性能优化：预计算CFL检查间隔（每10步检查一次）
-            cfl_check_interval = 10;
+            % 进度检查间隔将在主循环中基于目标总步数计算
+            progress_check_interval = 0; % 将在主循环中重新计算
         end
 
         %% # 执行主求解循环
         function [obj, Grid, Particle, actual_total_steps] = execute_main_loop(obj, config, Grid, Particle, ...
-                solver_func, total_start_time, progress_check_interval, cfl_check_interval)
+                solver_func, total_start_time, progress_check_interval)
             % execute_main_loop - 执行主求解循环
             %
             % 输入参数:
@@ -655,7 +705,6 @@ classdef MPM_Simulation
             %   h_scatter - 图形对象句柄
             %   total_start_time - 总开始时间
             %   progress_check_interval - 进度检查间隔
-            %   cfl_check_interval - CFL检查间隔
             %
             % 输出参数:
             %   obj - 更新后的MPM_Simulation对象
@@ -667,7 +716,6 @@ classdef MPM_Simulation
             total_time = config.total_time;
             progress_interval = config.progress_interval;
             plot_interval = config.plot_interval;
-            cfl_output_interval = config.cfl_output_interval;
             enable_realtime_animation = config.enable_realtime_animation;
             h_ax = config.h_ax;
             particle_region = config.particle_region;
@@ -678,24 +726,32 @@ classdef MPM_Simulation
             vtk_save_interval = config.vtk_save_interval;
             vtk_output_format = config.vtk_output_format;
 
-            % 基于时间控制的主循环
+            % 基于步数控制的主循环（固定时间步长模式）
             step = 0;
             actual_total_steps = 0;
             last_progress_output = 0;
+            
+            % 计算目标总步数
+            target_total_steps = ceil(total_time / obj.dtime);
+            
+            % 重新计算进度检查间隔（基于目标总步数）
+            progress_check_interval = max(1, round(target_total_steps/100)); % 每1%进度检查一次
 
-            while obj.total_time < total_time
+            while step < target_total_steps
                 step = step + 1;
                 actual_total_steps = step;
 
-                % 处理CFL条件
-                obj = obj.handle_cfl_condition(step, cfl_check_interval, cfl_output_interval, Grid, Particle);
+                % 只在第一步检查CFL条件
+                if step == 1
+                    obj = obj.handle_cfl_condition(step, Grid, Particle);
+                end
 
                 % 使用求解器执行单步计算
                 [Grid, Particle, obj] = solver_func(Grid, Particle, obj, obj.mapping_type);
 
                 % 更新求解器状态
                 obj.current_step = step;
-                obj.total_time = step * obj.dtime;
+                obj.total_time = obj.total_time + obj.dtime;
 
                 % 更新进度显示
                 [last_progress_output] = obj.update_progress_display(step, progress_interval, progress_check_interval, ...
@@ -739,10 +795,9 @@ classdef MPM_Simulation
                 'memory_usage', 0, 'step_count', actual_total_steps);
             obj.performance_manager.performance_stats.Total = total_compute_time;
 
-            % 确保最终时间不超过目标总时间
-            if obj.total_time > total_time
-                obj.total_time = total_time;
-            end
+            % 使用固定时间步长计算实际总时间
+            actual_total_time = actual_total_steps * obj.dtime;
+            obj.total_time = actual_total_time;
 
             fprintf('模拟完成！实际步数: %d, 最终时间: %.4f s\n', actual_total_steps, obj.total_time);
 
@@ -755,26 +810,17 @@ classdef MPM_Simulation
             obj.performance_manager.display_performance_report();
 
             % 生成详细性能报告文件
-            if isfield(config, 'output_dir')
-                report_filename = fullfile(config.output_dir, 'performance_report.txt');
+            if isfield(config, 'case_type') && ~isempty(config.case_type)
+                output_dir = DirectoryManager.get_case_output_dir(config.case_type);
+                report_filename = fullfile(output_dir, 'performance_report.txt');
                 obj.performance_manager.generate_performance_report(report_filename);
 
-                % 如果启用了VTK输出且使用XML格式，创建ParaView数据集合文件(.pvd)
-                if enable_vtk_output && strcmpi(vtk_output_format, 'xml')
-                    try
-                        pvd_filename = fullfile(config.output_dir, 'mpm_simulation.pvd');
-                        % 创建VTK输出管理器来生成PVD文件
-                        vtk_config = struct();
-                        vtk_config.output_dir = config.output_dir;
-                        vtk_manager = VTKOutputManager(vtk_config);
-                        vtk_manager.create_pvd_file(config.output_dir, pvd_filename, obj);
-                        fprintf('ParaView数据集合文件已创建: %s\n', pvd_filename);
-                    catch ME
-                        warning('创建.pvd文件失败: %s', ME.message);
-                    end
-                end
+                % PVD文件已在模拟过程中实时更新，不再需要最终创建
             else
-                obj.performance_manager.generate_performance_report();
+                % 如果没有指定案例类型，使用默认输出目录
+                default_output_dir = DirectoryManager.get_case_output_dir(DirectoryManager.CASE_BEAM);
+                report_filename = fullfile(default_output_dir, 'performance_report.txt');
+                obj.performance_manager.generate_performance_report(report_filename);
             end
         end
 

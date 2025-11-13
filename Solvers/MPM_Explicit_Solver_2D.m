@@ -35,7 +35,7 @@ if nargin < 4
 end
 
 % 验证映射类型
-if ~Mapping_Factory.validate_mapping_type(mapping_type)
+if ~Mapping_Factory.is_type_supported(mapping_type)
     error('不支持的映射类型: %s', mapping_type);
 end
 
@@ -68,7 +68,7 @@ shape_function_time = toc(tic_shape);
 solver.performance_manager = solver.performance_manager.update_performance_stats('ShapeFunction', shape_function_time);
 
 %% 3. 使用工厂创建映射策略
-mapping_strategy = Mapping_Factory.create_mapping(mapping_type);
+mapping_strategy = Mapping_Factory.create(mapping_type);
 
 %% 4. P2G映射（第一阶段：只映射质量和动量）
 

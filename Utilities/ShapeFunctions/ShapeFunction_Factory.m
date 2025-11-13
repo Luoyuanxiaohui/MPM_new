@@ -7,7 +7,7 @@
 % 最后更新时间: 2025年11月3日
 % ================================================================
 
-classdef ShapeFunction_Factory
+classdef ShapeFunction_Factory < FactoryBase
     %% # 形状函数工厂类 - 管理所有形状函数类型
     % 采用工厂模式设计，便于添加新的形状函数类型
 
@@ -20,21 +20,28 @@ classdef ShapeFunction_Factory
     end
 
     methods (Static)
-        %% # 创建形状函数方法
-        function shape_func = create(shape_type)
+        %% # 创建形状函数方法 (统一接口)
+        function shape_func = create(shape_type, config)
             % create - 根据形状函数类型创建对应的形状函数对象实例
             %
             % 语法:
             %   shape_func = ShapeFunction_Factory.create(shape_type)
+            %   shape_func = ShapeFunction_Factory.create(shape_type, config)
             %
             % 输入参数:
             %   shape_type - 形状函数类型 ('standard', 'bspline_linear', 'bspline_quadratic', 'gimp')
+            %   config - 配置结构体 (可选)
             %
             % 输出参数:
             %   shape_func - 形状函数对象实例
             %
             % 说明:
             %   根据形状函数类型创建对应的形状函数对象实例
+
+            % 验证类型是否支持
+            if ~ShapeFunction_Factory.is_type_supported(shape_type)
+                FactoryError.unsupported_type(shape_type);
+            end
 
             switch shape_type
                 case ShapeFunction_Factory.STANDARD
@@ -46,11 +53,11 @@ classdef ShapeFunction_Factory
                 case ShapeFunction_Factory.GIMP
                     shape_func = GIMP_ShapeFunction();
                 otherwise
-                    error('不支持的形状函数类型: %s', shape_type);
+                    FactoryError.unsupported_type(shape_type);
             end
         end
 
-        %% # 获取支持的形状函数类型列表
+        %% # 获取支持的形状函数类型列表 (统一接口)
         function types = get_supported_types()
             % get_supported_types - 获取支持的形状函数类型列表
             %
@@ -67,12 +74,12 @@ classdef ShapeFunction_Factory
                 };
         end
 
-        %% # 获取形状函数信息
-        function info = get_shape_info(shape_type)
-            % get_shape_info - 获取指定形状函数的详细信息
+        %% # 获取形状函数信息 (统一接口)
+        function info = get_type_info(shape_type)
+            % get_type_info - 获取指定形状函数的详细信息
             %
             % 语法:
-            %   info = ShapeFunction_Factory.get_shape_info(shape_type)
+            %   info = ShapeFunction_Factory.get_type_info(shape_type)
             %
             % 输入参数:
             %   shape_type - 形状函数类型
@@ -113,43 +120,34 @@ classdef ShapeFunction_Factory
                     info.continuity = 'C1';
                     info.implementation = '已实现';
                 otherwise
-                    error('不支持的形状函数类型: %s', shape_type);
+                    FactoryError.unsupported_type(shape_type);
             end
         end
 
-        %% # 验证形状函数类型
-        function is_valid = validate_shape_type(shape_type)
-            % validate_shape_type - 验证形状函数类型是否有效
+        %% # 验证形状函数类型 (统一接口)
+        function is_valid = is_type_supported(shape_type)
+            % is_type_supported - 验证形状函数类型是否支持
             %
             % 语法:
-            %   is_valid = ShapeFunction_Factory.validate_shape_type(shape_type)
+            %   is_valid = ShapeFunction_Factory.is_type_supported(shape_type)
             %
             % 输入参数:
             %   shape_type - 形状函数类型
             %
             % 输出参数:
-            %   is_valid - 是否有效 (true/false)
+            %   is_valid - 是否支持 (true/false)
             types = ShapeFunction_Factory.get_supported_types();
             is_valid = any(strcmp(shape_type, types));
         end
 
-        %% # 显示所有支持的形状函数信息
-        function display_all_shapes()
-            % display_all_shapes - 显示所有支持的形状函数信息
+        %% # 显示所有支持的形状函数信息 (统一接口)
+        function display_all_types()
+            % display_all_types - 显示所有支持的形状函数信息
             %
             % 语法:
-            %   ShapeFunction_Factory.display_all_shapes()
-            fprintf('\n=== 支持的形状函数类型 ===\n');
-            types = ShapeFunction_Factory.get_supported_types();
-            for i = 1:length(types)
-                info = ShapeFunction_Factory.get_shape_info(types{i});
-                fprintf('%d. %s\n', i, info.type_name);
-                fprintf('   描述: %s\n', info.description);
-                fprintf('   支持节点数: %d\n', info.support_nodes);
-                fprintf('   阶数: %s\n', info.order);
-                fprintf('   连续性: %s\n', info.continuity);
-                fprintf('   实现状态: %s\n\n', info.implementation);
-            end
+            %   ShapeFunction_Factory.display_all_types()
+            FactoryBase.display_all_types('ShapeFunction_Factory', ShapeFunction_Factory.get_supported_types());
         end
+        
     end
 end

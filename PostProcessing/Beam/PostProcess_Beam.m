@@ -20,7 +20,7 @@ fprintf('=== 梁模型后处理 (优化版本) ===\n\n');
 
 %% 1. 设置路径
 fprintf('1. 设置路径...\n');
-setup_paths();
+setup_project();
 
 %% 2. 检查输出目录
 input_dir = './output';

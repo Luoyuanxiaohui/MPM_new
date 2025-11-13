@@ -15,7 +15,7 @@ fprintf('=== FEM与MPM结果对比分析 ===\n\n');
 
 %% 1. 设置路径
 fprintf('1. 设置路径...\n');
-setup_paths();
+setup_project();
 
 % 添加FEM代码路径
 fem_base_dir = 'D:/MPM_2D_1014/Matlab_FEM_2D2/Matlab_FEM_2D';

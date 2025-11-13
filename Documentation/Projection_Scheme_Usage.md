@@ -147,5 +147,23 @@ projection_scheme = ProjectionScheme(projection_config);
 
 ## 参考文献
 
-- HE(2025) - "Material Point Method with Projection Scheme for Volumetric Locking"
-- 相关MPM投影方案文献
+### 主要参考文献
+**A generalized projection algorithm for overcoming volumetric locking in explicit material point method**
+*Kai-Yuan He, Yin-Fu Jin, Xi-Wen Zhou, Zhen-Yu Yin, Xiangsheng Chen*
+Computers and Geotechnics, Volume 176, 2025, 107391
+https://doi.org/10.1016/j.compgeo.2025.107391
+
+**论文摘要：**
+物质点法(MPM)在模拟近似不可压缩材料时经常遇到体积锁定问题，这主要是由于不适当的离散化策略造成的。例如，低阶网格与大量质点（用于提高积分精度）的组合导致积分点与网格自由度不匹配，从而产生过约束系统。现有的缓解方法通常受到特定材料模型的限制，仅适用于某些MPM公式，或者需要对当前MPM算法进行重大修改。为了解决这个问题，本研究提出了一种广义投影算法，在显式MPM中表现优异。所提出的算法仅需对原始MPM公式进行最小修改，通过引入额外的稀疏投影网格并在该网格上执行质点体积应变的映射和重映射校正。投影过程对基函数的选择（即使用的MPM版本）没有限制，并且对于不同的材料模型，只需要提取和投影体积应变分量。所提出的方法不仅适用于任何形式的MPM，还适用于各种材料模型，包括小变形、有限变形和弱可压缩流体。与之前的标准MPM相比，由网格投影引起的计算成本轻微增加是可以接受的。通过一系列基准示例研究了投影算法的准确性，并讨论了投影网格的最优配置。此外，还深入研究了计算效率和广泛适用性等方面。所有结果都表明，所提出的方法可以在不可压缩材料模拟中预测准确的位移和应力场，证实了所提出的MPM方法有效缓解了体积锁定。
+
+**关键词：** 物质点法；体积锁定；不可压缩材料；投影网格；小变形；有限变形；流体
+
+### 相关文献
+**An implicit locking-free B-spline Material Point Method for large strain geotechnical modelling**
+*Mian Xie, Pedro Navas, Susana López-Querol*
+International Journal for Numerical and Analytical Methods in Geomechanics, Volume 47, Issue 13, 2023
+https://doi.org/10.1002/nag.3599
+
+**The Material Point Method: Theory, Implementations and Applications**
+*Vinh Phu Nguyen, Alban de Vaucorbeil, Stephane Bordas*
+Springer, 2023, Scientific Computation Series

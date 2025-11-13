@@ -8,12 +8,13 @@
 
 classdef VTKOutputManager < OutputManagerBase
     %% # VTK输出管理器类 - 专门处理VTK可视化输出
-    
+
     properties
         vtk_output_format    % VTK输出格式: 'xml' 或 'legacy'
         simulation_obj       % 模拟对象引用（用于时间信息）
+        time_steps           % 内存中的时间步记录 [file_index, time, filename]
     end
-    
+
     methods
         %% # 构造函数
         function obj = VTKOutputManager(config)
@@ -24,23 +25,32 @@ classdef VTKOutputManager < OutputManagerBase
             %
             % 输入参数:
             %   config - 配置结构体
-            
+
             % 调用父类构造函数
             obj = obj@OutputManagerBase(config);
-            
+
             % 设置VTK输出格式
             if isfield(config, 'vtk_output_format')
                 obj.vtk_output_format = config.vtk_output_format;
             else
                 obj.vtk_output_format = 'xml'; % 默认使用XML格式
             end
-            
+
             % 设置模拟对象引用
             if isfield(config, 'simulation_obj')
                 obj.simulation_obj = config.simulation_obj;
             end
+
+            % 初始化时间步记录
+            obj.time_steps = [];
+
+            % 简化输出信息
+            if isfield(config, 'verbose') && config.verbose
+                fprintf('创建 VTK 输出管理器: 案例类型=%s, 格式=%s, 保存间隔=%d\n', ...
+                    obj.case_type, obj.vtk_output_format, obj.save_interval);
+            end
         end
-        
+
         %% # 保存数据
         function save_data(obj, step, Grid, Particle)
             % save_data - 保存VTK数据
@@ -49,123 +59,272 @@ classdef VTKOutputManager < OutputManagerBase
             %   step - 当前步数
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
-            
+            %
+            % 说明:
+            %   使用固定时间步长计算时间：时间 = (文件序号 - 1) * 保存间隔 * 时间步长
+
             % 检查是否应该保存
             if ~obj.should_save_data(step)
                 return;
             end
-            
+
             try
                 % 计算VTK文件序号（从1开始顺序编号）
                 vtk_file_index = floor((step - 1) / obj.save_interval) + 1;
-                
+
                 if strcmpi(obj.vtk_output_format, 'xml')
                     % XML格式输出 (.vtu)
                     vtk_filename = sprintf('mpm_%d.vtu', vtk_file_index);
-                    vtk_filepath = fullfile(obj.output_dir, vtk_filename);
-                    
+                    vtk_filepath = obj.get_output_file(vtk_filename, 'output_type', 'vtk');
+
                     % 使用XML格式VTK输出函数
-                    current_time = step * obj.get_solver_dtime();
+                    % 使用固定时间步长计算时间：时间 = (文件序号 - 1) * 保存间隔 * 时间步长
+                    current_time = (vtk_file_index - 1) * obj.save_interval * obj.get_solver_dtime();
                     obj.write_particle_xml_vtu(Particle, current_time, step, vtk_filepath);
-                    
-                    % 实时更新.pvd文件（确保ParaView能正确识别所有时间步）
-                    pvd_filename = fullfile(obj.output_dir, 'mpm_simulation.pvd');
-                    obj.create_pvd_file(obj.output_dir, pvd_filename, obj.simulation_obj);
-                    
+
+                    % 记录时间步信息到内存
+                    obj.record_time_step(vtk_file_index, current_time, vtk_filename);
+
+                    % 实时更新.pvd文件（使用内存中的时间步记录）
+                    pvd_filename = obj.get_output_file('mpm_simulation.pvd', 'output_type', 'vtk');
+                    obj.create_pvd_file_from_memory(pvd_filename);
+
                 else
                     % 传统格式输出 (.vtk)
                     vtk_filename = sprintf('mpm_%d.vtk', vtk_file_index);
-                    vtk_filepath = fullfile(obj.output_dir, vtk_filename);
-                    
-                    % 使用传统的VTK输出函数
-                    current_time = step * obj.get_solver_dtime();
-                    obj.write_particle_vtk(Particle, current_time, step, vtk_filepath);
+                    vtk_filepath = obj.get_output_file(vtk_filename, 'output_type', 'vtk');
+
+                    % 使用固定时间步长计算时间：时间 = (文件序号 - 1) * 保存间隔 * 时间步长
+                    current_time = (vtk_file_index - 1) * obj.save_interval * obj.get_solver_dtime();
+
+                    % 准备VTK数据
+                    vtk_data = struct();
+                    vtk_data.mpC = Particle.particles_coord;
+                    vtk_data.sig = Particle.particle_stress;
+                    vtk_data.uvw = Particle.particle_velocity;
+
+                    % 计算压力（平均应力）- 使用实际求解的应力
+                    sig = Particle.particle_stress;
+                    if size(sig, 2) >= 3
+                        vtk_data.p = -(sig(:,1) + sig(:,2) + sig(:,3)) / 3;
+                    else
+                        vtk_data.p = -(sig(:,1) + sig(:,2)) / 2;
+                    end
+
+                    % 使用实际求解的密度
+                    if ~isempty(Particle.particle_density)
+                        vtk_data.rho = Particle.particle_density;
+                    else
+                        % 如果密度为空，使用材料参数中的密度
+                        if ~isempty(Particle.material_parameters)
+                            if isa(Particle.material_parameters, 'Material_Parameters')
+                                vtk_data.rho = Particle.material_parameters.rho * ones(size(Particle.particles_coord, 1), 1);
+                            else
+                                % 材料对象数组
+                                rho_array = zeros(size(Particle.particles_coord, 1), 1);
+                                for i = 1:size(Particle.particles_coord, 1)
+                                    rho_array(i) = Particle.material_parameters(i).rho;
+                                end
+                                vtk_data.rho = rho_array;
+                            end
+                        end
+                    end
+
+                    % 计算等效塑性应变、剪应力和垂直应力
+                    plastic_strain = Particle.particle_plastic_strain;
+                    if ~isempty(plastic_strain)
+                        % 计算等效塑性应变 (von Mises等效塑性应变)
+                        plastic_strain_xx = plastic_strain(:, 1);
+                        plastic_strain_yy = plastic_strain(:, 2);
+                        plastic_strain_xy = plastic_strain(:, 3);
+                        plastic_strain_z = plastic_strain(:, 4);
+
+                        vtk_data.equivalent_plastic_strain = sqrt(2/3 * (plastic_strain_xx.^2 + plastic_strain_yy.^2 + ...
+                            plastic_strain_xy.^2 + plastic_strain_z.^2));
+
+                        % 剪应力 (σ_xy分量)
+                        if size(sig, 2) >= 4
+                            vtk_data.shear_stress = sig(:,4);
+                        else
+                            vtk_data.shear_stress = zeros(size(Particle.particles_coord, 1), 1);
+                        end
+
+                        % 垂直应力 (σ_yy分量)
+                        vtk_data.vertical_stress = sig(:,2);
+                    else
+                        vtk_data.equivalent_plastic_strain = zeros(size(Particle.particles_coord, 1), 1);
+                        vtk_data.shear_stress = zeros(size(Particle.particles_coord, 1), 1);
+                        vtk_data.vertical_stress = zeros(size(Particle.particles_coord, 1), 1);
+                    end
+
+                    % 存储实际时间信息
+                    vtk_data.time = current_time;
+                    vtk_data.step = step;
+
+                    % 使用现有的VTK输出函数
+                    obj.write_scattered_points_vtk(vtk_data, vtk_filepath);
                 end
-                
+
                 % 减少输出频率，避免I/O阻塞
                 if rem(step, obj.save_interval * 10) == 0
-                    current_time = step * obj.get_solver_dtime();
+                    current_time = (vtk_file_index - 1) * obj.save_interval * obj.get_solver_dtime();
                     fprintf('VTK数据已导出: 文件序号 %d, 实际时间 %.4f s, 格式: %s\n', ...
                         vtk_file_index, current_time, obj.vtk_output_format);
                 end
-                
+
             catch ME
                 warning('VTK导出失败 (时间步 %d): %s', step, ME.message);
             end
         end
-        
-        
+
+
         %% # 导出背景网格VTK
         function export_background_grid(obj, Grid)
             % export_background_grid - 导出背景网格VTK
             %
             % 输入参数:
             %   Grid - Grid_2D对象
-            
+
             try
-                grid_vtk_file = fullfile(obj.output_dir, 'background_grid.vtk');
+                grid_vtk_file = obj.get_output_file('background_grid.vtk', 'output_type', 'vtk');
                 obj.write_structured_grid_vtk(Grid, grid_vtk_file);
                 fprintf('背景网格VTK已导出: %s\n', grid_vtk_file);
             catch ME
                 warning('背景网格VTK导出失败: %s', ME.message);
             end
         end
-        
+
         %% # 导出网格边界框VTK
         function export_grid_boundary(obj, Grid)
             % export_grid_boundary - 导出网格边界框VTK
             %
             % 输入参数:
             %   Grid - Grid_2D对象
-            
+
             try
-                boundary_vtk_file = fullfile(obj.output_dir, 'grid_boundary_box.vtk');
+                boundary_vtk_file = obj.get_output_file('grid_boundary_box.vtk', 'output_type', 'vtk');
                 obj.write_grid_boundary_box_vtk(Grid, boundary_vtk_file);
                 fprintf('网格边界框VTK已导出: %s\n', boundary_vtk_file);
             catch ME
                 warning('网格边界框VTK导出失败: %s', ME.message);
             end
         end
-        
+
         %% # 设置VTK输出格式
         function set_vtk_format(obj, format)
             % set_vtk_format - 设置VTK输出格式
             %
             % 输入参数:
             %   format - 输出格式 ('xml' 或 'legacy')
-            
+
             valid_formats = {'xml', 'legacy'};
             if ~any(strcmpi(format, valid_formats))
                 error('不支持的VTK格式: %s。支持的格式: xml, legacy', format);
             end
             obj.vtk_output_format = lower(format);
         end
-        
+
         %% # 设置模拟对象
         function set_simulation_obj(obj, simulation_obj)
             % set_simulation_obj - 设置模拟对象引用
             %
             % 输入参数:
             %   simulation_obj - MPM_Simulation对象
-            
+
             obj.simulation_obj = simulation_obj;
         end
-        
+
         %% # 获取求解器时间步长
         function dtime = get_solver_dtime(obj)
             % get_solver_dtime - 获取求解器时间步长
             %
             % 输出参数:
             %   dtime - 时间步长
-            
-            % 如果有模拟对象引用，直接获取
+
+            % 从模拟对象获取固定时间步长，如果模拟对象为空则使用默认值
             if ~isempty(obj.simulation_obj)
                 dtime = obj.simulation_obj.dtime;
             else
-                % 默认值
+                % 使用默认时间步长（与MPM_Simulation默认值一致）
                 dtime = 1e-4;
             end
         end
+
+        %% # 记录时间步信息
+        function record_time_step(obj, file_index, time, filename)
+            % record_time_step - 记录时间步信息到内存
+            %
+            % 输入参数:
+            %   file_index - 文件序号
+            %   time - 时间
+            %   filename - 文件名
+            
+            % 创建新的时间步记录
+            new_record = struct('file_index', file_index, 'time', time, 'filename', filename);
+            
+            % 添加到时间步记录数组
+            if isempty(obj.time_steps)
+                obj.time_steps = new_record;
+            else
+                obj.time_steps(end+1) = new_record;
+            end
+        end
+
+        %% # 基于内存时间步记录创建PVD文件
+        function create_pvd_file_from_memory(obj, pvd_filename)
+            % create_pvd_file_from_memory - 基于内存时间步记录创建PVD文件
+            %
+            % 输入参数:
+            %   pvd_filename - 输出的.pvd文件名
+            %
+            % 说明:
+            %   使用内存中的时间步记录创建PVD文件，避免目录扫描
+
+            if isempty(obj.time_steps)
+                % 如果没有时间步记录，使用传统方法创建（向后兼容）
+                obj.create_pvd_file(obj.output_dir, pvd_filename);
+                return;
+            end
+
+            % 打开.pvd文件
+            fid = fopen(pvd_filename, 'w');
+            if fid == -1
+                error('无法创建.pvd文件: %s', pvd_filename);
+            end
+
+            try
+                % 写入.pvd文件头部 - 使用ParaView完全兼容的格式
+                fprintf(fid, '<?xml version="1.0"?>\n');
+                fprintf(fid, '<VTKFile type="Collection" version="0.1" byte_order="LittleEndian" compressor="vtkZLibDataCompressor">\n');
+                fprintf(fid, '  <Collection>\n');
+
+                % 为每个时间步记录添加条目
+                for i = 1:length(obj.time_steps)
+                    record = obj.time_steps(i);
+
+                    % 写入数据条目，使用ParaView完全兼容的格式
+                    fprintf(fid, '    <DataSet timestep="%.6f" group="" part="0" file="%s"/>\n', ...
+                        record.time, record.filename);
+                end
+
+                % 写入.pvd文件尾部
+                fprintf(fid, '  </Collection>\n');
+                fprintf(fid, '</VTKFile>\n');
+
+                % 只在第一次创建PVD文件时输出
+                if ~exist(pvd_filename, 'file')
+                    fprintf('ParaView数据集合文件已创建（基于内存记录）: %s\n', pvd_filename);
+                end
+
+            catch ME
+                fclose(fid);
+                rethrow(ME);
+            end
+
+            fclose(fid);
+        end
+
+
         %% # 写入散点VTK文件（传统ASCII格式）
         function write_scattered_points_vtk(obj, data, filename)
             % write_scattered_points_vtk - 写入散点VTK文件（传统ASCII格式）
@@ -204,7 +363,7 @@ classdef VTKOutputManager < OutputManagerBase
                 % 写入质点坐标
                 num_points = size(data.mpC, 1);
                 fprintf(fid, 'POINTS %d float\n', num_points);
-                
+
                 % 写入3D坐标 (z=0)
                 for i = 1:num_points
                     fprintf(fid, '%.6f %.6f 0.0\n', data.mpC(i,1), data.mpC(i,2));
@@ -329,7 +488,6 @@ classdef VTKOutputManager < OutputManagerBase
                     fprintf(fid, '\n');
                 end
 
-                % 静默生成，避免重复输出
 
             catch ME
                 fclose(fid);
@@ -338,7 +496,7 @@ classdef VTKOutputManager < OutputManagerBase
 
             fclose(fid);
         end
-        
+
         %% # 写入结构化网格VTK文件（传统ASCII格式）
         function write_structured_grid_vtk(obj, Grid, filename)
             % write_structured_grid_vtk - 写入结构化网格VTK文件（传统ASCII格式）
@@ -388,7 +546,6 @@ classdef VTKOutputManager < OutputManagerBase
                     end
                 end
 
-                % 静默生成，避免重复输出
 
             catch ME
                 fclose(fid);
@@ -397,7 +554,7 @@ classdef VTKOutputManager < OutputManagerBase
 
             fclose(fid);
         end
-        
+
         %% # 生成网格边界框数据（参考代码风格）
         function [Surf_P, Surf_F] = generate_grid_boundary_box(obj, Grid)
             % generate_grid_boundary_box - 生成网格边界框数据（参考代码风格）
@@ -423,41 +580,41 @@ classdef VTKOutputManager < OutputManagerBase
             ymax = Grid.grid_limits(4);
             dx = Grid.grid_size(1);
             dy = Grid.grid_size(2);
-            
+
             % 生成网格坐标
             x = xmin:dx:xmax;
             y = ymin:dy:ymax;
-            
+
             % 创建网格
             [X, Y] = meshgrid(x, y);
-            
+
             % 横向边界线段（左边界和右边界）
             PL = [X(:,1), Y(:,1)];  % 左边界
             PR = [X(:,end), Y(:,end)];  % 右边界
             num1 = size(PL, 1);
-            
+
             % 创建横向线段连接性
             P1 = zeros(2*num1, 2);
             P1(1:2:end, :) = PL;
             P1(2:2:end, :) = PR;
             T1 = [(1:2:2*num1)', (2:2:2*num1)'];
-            
+
             % 竖向边界线段（下边界和上边界）
             PB = [X(1,:)', Y(1,:)'];  % 下边界
             PU = [X(end,:)', Y(end,:)'];  % 上边界
             num2 = size(PB, 1);
-            
+
             % 创建竖向线段连接性
             P2 = zeros(2*num2, 2);
             P2(1:2:end, :) = PB;
             P2(2:2:end, :) = PU;
             T2 = [(1:2:2*num2)', (2:2:2*num2)'];
-            
+
             % 合并所有点和线段
             Surf_P = [P1; P2];
             Surf_F = [T1; T2 + size(P1, 1)];
         end
-        
+
         %% # 写入网格边界框VTK文件（传统ASCII格式）
         function write_grid_boundary_box_vtk(obj, Grid, filename)
             % write_grid_boundary_box_vtk - 写入网格边界框VTK文件（传统ASCII格式）
@@ -482,7 +639,7 @@ classdef VTKOutputManager < OutputManagerBase
 
             % 生成网格边界框数据
             [Surf_P, Surf_F] = obj.generate_grid_boundary_box(Grid);
-            
+
             if isempty(Surf_P) || isempty(Surf_F)
                 warning('没有找到网格边界框数据，跳过边界VTK文件生成');
                 return;
@@ -525,7 +682,6 @@ classdef VTKOutputManager < OutputManagerBase
                     fprintf(fid, '3\n');
                 end
 
-                % 静默生成，避免重复输出
 
             catch ME
                 fclose(fid);
@@ -534,76 +690,7 @@ classdef VTKOutputManager < OutputManagerBase
 
             fclose(fid);
         end
-        
-        %% # 简化的质点VTK输出函数（传统ASCII格式）
-        function write_particle_vtk(obj, Particle, current_time, current_step, filename)
-            % write_particle_vtk - 简化的质点VTK输出函数（传统ASCII格式）
-            %
-            % 语法:
-            %   obj.write_particle_vtk(Particle, current_time, current_step, filename)
-            %
-            % 输入参数:
-            %   Particle - Particle_2D对象
-            %   current_time - 当前时间
-            %   current_step - 当前步数
-            %   filename - 输出文件名（应该以.vtk结尾）
-            %
-            % 说明:
-            %   生成传统ASCII格式的质点VTK文件
-            %   包含时间信息，但不支持.pvd文件时间序列管理
-            %   适用于简单的单文件可视化需求
 
-            % 准备VTK数据
-            vtk_data = struct();
-            vtk_data.mpC = Particle.particles_coord;
-            vtk_data.sig = Particle.particle_stress;
-            vtk_data.uvw = Particle.particle_velocity;
-            
-            % 计算压力（平均应力）
-            sig = Particle.particle_stress;
-            if size(sig, 2) >= 3
-                vtk_data.p = -(sig(:,1) + sig(:,2) + sig(:,3)) / 3;
-            else
-                vtk_data.p = -(sig(:,1) + sig(:,2)) / 2;
-            end
-            
-            % 使用默认密度
-            vtk_data.rho = 1000 * ones(size(Particle.particles_coord, 1), 1);
-            
-            % 计算等效塑性应变、剪应力和垂直应力
-            plastic_strain = Particle.particle_plastic_strain;
-            if ~isempty(plastic_strain)
-                % 计算等效塑性应变 (von Mises等效塑性应变)
-                plastic_strain_xx = plastic_strain(:, 1);
-                plastic_strain_yy = plastic_strain(:, 2);
-                plastic_strain_xy = plastic_strain(:, 3);
-                plastic_strain_z = plastic_strain(:, 4);
-                
-                vtk_data.equivalent_plastic_strain = sqrt(2/3 * (plastic_strain_xx.^2 + plastic_strain_yy.^2 + ...
-                                                               plastic_strain_xy.^2 + plastic_strain_z.^2));
-                
-                % 剪应力 (σ_xy分量)
-                if size(sig, 2) >= 4
-                    vtk_data.shear_stress = sig(:,4);
-                else
-                    vtk_data.shear_stress = zeros(size(Particle.particles_coord, 1), 1);
-                end
-                
-                % 垂直应力 (σ_yy分量)
-                vtk_data.vertical_stress = sig(:,2);
-            else
-                vtk_data.equivalent_plastic_strain = zeros(size(Particle.particles_coord, 1), 1);
-                vtk_data.shear_stress = zeros(size(Particle.particles_coord, 1), 1);
-                vtk_data.vertical_stress = zeros(size(Particle.particles_coord, 1), 1);
-            end
-            
-            % 存储实际时间信息
-            vtk_data.time = current_time;
-            vtk_data.step = current_step;
-            
-            % 使用现有的VTK输出函数
-            obj.write_scattered_points_vtk(vtk_data, filename);
-        end
         %% # XML格式的质点VTK输出函数（推荐用于时间序列）
         function write_particle_xml_vtu(obj, Particle, current_time, current_step, filename)
             % write_particle_xml_vtu - XML格式的质点VTK输出函数（推荐用于时间序列）
@@ -642,18 +729,18 @@ classdef VTKOutputManager < OutputManagerBase
                 velocity = Particle.particle_velocity;
                 stress = Particle.particle_stress;
                 plastic_strain = Particle.particle_plastic_strain;
-                
+
                 % 写入XML头部
                 fprintf(fid, '<?xml version="1.0"?>\n');
                 fprintf(fid, '<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian">\n');
                 fprintf(fid, '  <UnstructuredGrid>\n');
-                
+
                 % 写入Piece信息
                 fprintf(fid, '    <Piece NumberOfPoints="%d" NumberOfCells="%d">\n', num_points, num_points);
-                
+
                 % 写入点数据
                 fprintf(fid, '      <PointData>\n');
-                
+
                 % 写入速度数据（向量）
                 if ~isempty(velocity) && obj.output_quantities.velocity
                     fprintf(fid, '        <DataArray type="Float32" Name="velocity" NumberOfComponents="3" format="ascii">\n');
@@ -662,7 +749,7 @@ classdef VTKOutputManager < OutputManagerBase
                     end
                     fprintf(fid, '        </DataArray>\n');
                 end
-                
+
                 % 写入应力分量数据（标量）
                 if ~isempty(stress)
                     % 应力xx分量
@@ -673,7 +760,7 @@ classdef VTKOutputManager < OutputManagerBase
                         end
                         fprintf(fid, '        </DataArray>\n');
                     end
-                    
+
                     % 应力yy分量
                     if obj.output_quantities.stress_yy
                         fprintf(fid, '        <DataArray type="Float32" Name="stress_yy" format="ascii">\n');
@@ -682,7 +769,7 @@ classdef VTKOutputManager < OutputManagerBase
                         end
                         fprintf(fid, '        </DataArray>\n');
                     end
-                    
+
                     % 应力xy分量
                     if size(stress, 2) >= 3 && obj.output_quantities.stress_xy
                         fprintf(fid, '        <DataArray type="Float32" Name="stress_xy" format="ascii">\n');
@@ -691,7 +778,7 @@ classdef VTKOutputManager < OutputManagerBase
                         end
                         fprintf(fid, '        </DataArray>\n');
                     end
-                    
+
                     % 计算并写入压力（平均应力）
                     if obj.output_quantities.pressure
                         if size(stress, 2) >= 3
@@ -706,16 +793,38 @@ classdef VTKOutputManager < OutputManagerBase
                         fprintf(fid, '        </DataArray>\n');
                     end
                 end
-                
-                % 写入密度数据
+
+                % 写入密度数据 - 使用实际求解的密度
                 if obj.output_quantities.density
                     fprintf(fid, '        <DataArray type="Float32" Name="density" format="ascii">\n');
-                    for i = 1:num_points
-                        fprintf(fid, '          1000.0\n'); % 默认密度
+                    if ~isempty(Particle.particle_density)
+                        % 使用实际求解的密度
+                        for i = 1:num_points
+                            fprintf(fid, '          %.6f\n', Particle.particle_density(i));
+                        end
+                    else
+                        % 如果密度为空，使用材料参数中的密度
+                        if ~isempty(Particle.material_parameters)
+                            if isa(Particle.material_parameters, 'Material_Parameters')
+                                for i = 1:num_points
+                                    fprintf(fid, '          %.6f\n', Particle.material_parameters.rho);
+                                end
+                            else
+                                % 材料对象数组
+                                for i = 1:num_points
+                                    fprintf(fid, '          %.6f\n', Particle.material_parameters(i).rho);
+                                end
+                            end
+                        else
+                            % 如果材料参数也为空，使用默认值
+                            for i = 1:num_points
+                                fprintf(fid, '          1000.0\n');
+                            end
+                        end
                     end
                     fprintf(fid, '        </DataArray>\n');
                 end
-                
+
                 % 写入等效塑性应变数据
                 if ~isempty(plastic_strain)
                     % 计算等效塑性应变 (von Mises等效塑性应变)
@@ -723,10 +832,10 @@ classdef VTKOutputManager < OutputManagerBase
                     plastic_strain_yy = plastic_strain(:, 2);
                     plastic_strain_xy = plastic_strain(:, 3);
                     plastic_strain_z = plastic_strain(:, 4);
-                    
+
                     equivalent_plastic_strain = sqrt(2/3 * (plastic_strain_xx.^2 + plastic_strain_yy.^2 + ...
-                                                           plastic_strain_xy.^2 + plastic_strain_z.^2));
-                    
+                        plastic_strain_xy.^2 + plastic_strain_z.^2));
+
                     if obj.output_quantities.equivalent_plastic_strain
                         fprintf(fid, '        <DataArray type="Float32" Name="equivalent_plastic_strain" format="ascii">\n');
                         for i = 1:num_points
@@ -734,7 +843,7 @@ classdef VTKOutputManager < OutputManagerBase
                         end
                         fprintf(fid, '        </DataArray>\n');
                     end
-                    
+
                     % 写入剪应力数据 (τ_xy)
                     if obj.output_quantities.shear_stress
                         fprintf(fid, '        <DataArray type="Float32" Name="shear_stress" format="ascii">\n');
@@ -743,7 +852,7 @@ classdef VTKOutputManager < OutputManagerBase
                         end
                         fprintf(fid, '        </DataArray>\n');
                     end
-                    
+
                     % 写入垂直应力数据 (σ_yy)
                     if obj.output_quantities.vertical_stress
                         fprintf(fid, '        <DataArray type="Float32" Name="vertical_stress" format="ascii">\n');
@@ -753,13 +862,13 @@ classdef VTKOutputManager < OutputManagerBase
                         fprintf(fid, '        </DataArray>\n');
                     end
                 end
-                
+
                 fprintf(fid, '      </PointData>\n');
-                
+
                 % 写入单元数据（空，因为质点没有单元数据）
                 fprintf(fid, '      <CellData>\n');
                 fprintf(fid, '      </CellData>\n');
-                
+
                 % 写入点坐标
                 fprintf(fid, '      <Points>\n');
                 fprintf(fid, '        <DataArray type="Float32" NumberOfComponents="3" format="ascii">\n');
@@ -768,33 +877,33 @@ classdef VTKOutputManager < OutputManagerBase
                 end
                 fprintf(fid, '        </DataArray>\n');
                 fprintf(fid, '      </Points>\n');
-                
+
                 % 写入单元信息（每个质点作为一个顶点单元）
                 fprintf(fid, '      <Cells>\n');
-                
+
                 % 连接性数组
                 fprintf(fid, '        <DataArray type="Int32" Name="connectivity" format="ascii">\n');
                 for i = 1:num_points
                     fprintf(fid, '          %d\n', i-1); % 0基索引
                 end
                 fprintf(fid, '        </DataArray>\n');
-                
+
                 % 偏移量数组
                 fprintf(fid, '        <DataArray type="Int32" Name="offsets" format="ascii">\n');
                 for i = 1:num_points
                     fprintf(fid, '          %d\n', i); % 每个单元的偏移量
                 end
                 fprintf(fid, '        </DataArray>\n');
-                
+
                 % 单元类型数组 (VTK_VERTEX = 1)
                 fprintf(fid, '        <DataArray type="UInt8" Name="types" format="ascii">\n');
                 for i = 1:num_points
                     fprintf(fid, '          1\n'); % VTK_VERTEX
                 end
                 fprintf(fid, '        </DataArray>\n');
-                
+
                 fprintf(fid, '      </Cells>\n');
-                
+
                 % 写入时间信息（使用FieldData）
                 fprintf(fid, '      <FieldData>\n');
                 fprintf(fid, '        <DataArray type="Float64" Name="TimeValue" NumberOfTuples="1" format="ascii">\n');
@@ -804,14 +913,13 @@ classdef VTKOutputManager < OutputManagerBase
                 fprintf(fid, '          %d\n', current_step);
                 fprintf(fid, '        </DataArray>\n');
                 fprintf(fid, '      </FieldData>\n');
-                
+
                 % 结束Piece和UnstructuredGrid
                 fprintf(fid, '    </Piece>\n');
                 fprintf(fid, '  </UnstructuredGrid>\n');
                 fprintf(fid, '</VTKFile>\n');
-                
-                fprintf('XML VTK文件已生成: %s\n', filename);
-                
+
+
             catch ME
                 fclose(fid);
                 rethrow(ME);
@@ -819,22 +927,21 @@ classdef VTKOutputManager < OutputManagerBase
 
             fclose(fid);
         end
-        
-        %% # 创建ParaView数据集合文件(.pvd)
-        function create_pvd_file(obj, vtk_dir, pvd_filename, simulation_obj)
-            % create_pvd_file - 创建ParaView数据集合文件(.pvd)
+
+        %% # 创建ParaView数据集合文件(.pvd) - 向后兼容方法
+        function create_pvd_file(obj, vtk_dir, pvd_filename)
+            % create_pvd_file - 创建ParaView数据集合文件(.pvd) - 向后兼容方法
             %
             % 语法:
-            %   obj.create_pvd_file(vtk_dir, pvd_filename, simulation_obj)
+            %   obj.create_pvd_file(vtk_dir, pvd_filename)
             %
             % 输入参数:
             %   vtk_dir - VTK文件所在目录
             %   pvd_filename - 输出的.pvd文件名
-            %   simulation_obj - MPM_Simulation对象，用于获取时间信息
             %
             % 说明:
-            %   创建ParaView数据集合文件，用于正确管理时间序列数据
-            %   只在输出XML格式VTK文件时使用
+            %   传统方法：通过扫描目录创建PVD文件
+            %   现在主要作为向后兼容方法，新代码应该使用基于内存记录的方法
 
             % 获取所有mpm_*.vtu文件
             vtu_files = dir(fullfile(vtk_dir, 'mpm_*.vtu'));
@@ -854,39 +961,37 @@ classdef VTKOutputManager < OutputManagerBase
                 fprintf(fid, '<?xml version="1.0"?>\n');
                 fprintf(fid, '<VTKFile type="Collection" version="0.1" byte_order="LittleEndian" compressor="vtkZLibDataCompressor">\n');
                 fprintf(fid, '  <Collection>\n');
-                
+
                 % 为每个VTU文件添加条目
                 for i = 1:length(vtu_files)
                     vtu_file = vtu_files(i).name;
-                    
+
                     % 从文件名提取序号
                     file_num_str = regexp(vtu_file, 'mpm_(\d+)\.vtu', 'tokens', 'once');
                     if isempty(file_num_str)
                         continue;
                     end
-                    
+
                     file_num = str2double(file_num_str{1});
-                    
-                    % 计算实际时间：文件序号 * VTK保存间隔 * 时间步长
-                    if nargin >= 4 && ~isempty(simulation_obj)
-                        actual_time = file_num * simulation_obj.vtk_save_interval * simulation_obj.dtime;
-                    else
-                        % 如果没有提供模拟对象，使用文件序号
-                        actual_time = file_num;
-                    end
-                    
+
+                    % 使用固定时间步长计算时间：时间 = (文件序号 - 1) * 保存间隔 * 时间步长
+                    actual_time = (file_num - 1) * obj.save_interval * obj.get_solver_dtime();
+
                     % 写入数据条目，使用ParaView完全兼容的格式
                     % 根据标准格式，DataSet元素包含timestep、group、part和file属性
                     fprintf(fid, '    <DataSet timestep="%.6f" group="" part="0" file="%s"/>\n', ...
                         actual_time, vtu_file);
                 end
-                
+
                 % 写入.pvd文件尾部
                 fprintf(fid, '  </Collection>\n');
                 fprintf(fid, '</VTKFile>\n');
-                
-                fprintf('ParaView数据集合文件已创建: %s\n', pvd_filename);
-                
+
+                % 只在第一次创建PVD文件时输出
+                if ~exist(pvd_filename, 'file')
+                    fprintf('ParaView数据集合文件已创建（传统方法）: %s\n', pvd_filename);
+                end
+
             catch ME
                 fclose(fid);
                 rethrow(ME);
@@ -894,7 +999,7 @@ classdef VTKOutputManager < OutputManagerBase
 
             fclose(fid);
         end
-        
+
         %% # 写入折线VTK文件（传统ASCII格式）
         function write_polyline_vtk(obj, points, filename)
             % write_polyline_vtk - 写入折线VTK文件（传统ASCII格式）
@@ -954,7 +1059,6 @@ classdef VTKOutputManager < OutputManagerBase
                     fprintf(fid, '3\n');
                 end
 
-                % 静默生成，避免重复输出
 
             catch ME
                 fclose(fid);

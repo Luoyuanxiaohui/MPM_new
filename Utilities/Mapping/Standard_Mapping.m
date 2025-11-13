@@ -8,42 +8,27 @@
 % 最后更新时间: 2025年11月11日
 % ================================================================
 
-classdef Standard_Mapping
+classdef Standard_Mapping < Mapping_Base
     %% # 标准MPM映射策略类
 
     methods (Static)
-        %% # 检查节点索引是否有效
-        function [is_valid, index_whole] = check_node_validity(Grid, base, offset)
-            % check_node_validity - 检查节点索引是否在有效范围内
+        %% # 获取映射策略信息
+        function info = get_mapping_info()
+            % get_mapping_info - 获取标准映射策略信息
             %
             % 语法:
-            %   [is_valid, index_whole] = Standard_Mapping.check_node_validity(Grid, base, offset)
-            %
-            % 输入参数:
-            %   Grid - Grid_2D对象
-            %   base - 基节点索引 [i, j]
-            %   offset - 偏移量 [di, dj]
+            %   info = Standard_Mapping.get_mapping_info()
             %
             % 输出参数:
-            %   is_valid - 是否有效 (true/false)
-            %   index_whole - 全局节点索引
-            %
-            % 说明:
-            %   消除重复的边界检查代码，提高代码复用性
+            %   info - 映射策略信息结构体
             
-            index = base + offset;
-            
-            % 检查边界条件
-            if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
-                index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
-                if index_whole <= Grid.grid_node_num
-                    is_valid = true;
-                    return;
-                end
-            end
-            
-            is_valid = false;
-            index_whole = 0;
+            info = struct();
+            info.type_name = 'standard';
+            info.description = '标准MPM映射 (PIC/MUSL算法)';
+            info.algorithm = 'PIC/MUSL';
+            info.accuracy = '中等';
+            info.stability = '条件稳定';
+            info.implementation = '已实现';
         end
     end
     
@@ -87,9 +72,8 @@ classdef Standard_Mapping
 
             % zhou(2025)论文第二步
             % 预计算所有质点的有效索引和权重 - 向量化优化
-            % 预计算形状函数偏移范围（避免重复计算）
-            [offset_start, offset_end] = shape_func.get_offset_range();
-            offset_range = offset_start:offset_end;
+            % 预计算形状函数偏移范围（使用基类方法）
+            offset_range = Mapping_Base.precompute_offset_range(shape_func);
 
             % 性能优化：预计算所有质点的有效索引和权重
             % 使用向量化操作减少循环开销
@@ -125,8 +109,8 @@ classdef Standard_Mapping
                         grad_y = weight_gradient_table(p, idx, 2);  % 直接访问y分量
                         grad_weight = [grad_x, grad_y];             % 构建梯度向量
 
-                        % 使用辅助方法检查节点有效性
-                        [is_valid, index_whole] = Standard_Mapping.check_node_validity(Grid, base, offset);
+                        % 使用基类方法检查节点有效性
+                        [is_valid, index_whole] = Mapping_Base.check_node_validity(Grid, base, offset);
                         
                         if is_valid
                             valid_count = valid_count + 1;
@@ -249,9 +233,8 @@ classdef Standard_Mapping
             displacement_gradients = zeros(2, 2, particles_num, 'double');  % 位移梯度
             new_accelerations = zeros(particles_num, 2, 'double');
 
-            % 预计算形状函数偏移范围（避免重复计算）
-            [offset_start, offset_end] = shape_func.get_offset_range();
-            offset_range = offset_start:offset_end;
+            % 预计算形状函数偏移范围（使用基类方法）
+            offset_range = Mapping_Base.precompute_offset_range(shape_func);
 
             % 预计算所有质点的有效索引和权重 - 向量化优化
             for p = 1:particles_num
@@ -268,8 +251,8 @@ classdef Standard_Mapping
                         offset = [i, j] - 1;  % 根据存档版本，偏移需要减1
                         weight = weight_table(p, idx);
 
-                        % 使用辅助方法检查节点有效性
-                        [is_valid, index_whole] = Standard_Mapping.check_node_validity(Grid, base, offset);
+                        % 使用基类方法检查节点有效性
+                        [is_valid, index_whole] = Mapping_Base.check_node_validity(Grid, base, offset);
                         
                         if is_valid
                             valid_indices = [valid_indices; index_whole];

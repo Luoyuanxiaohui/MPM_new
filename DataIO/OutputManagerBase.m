@@ -6,7 +6,7 @@
 % 创建时间: 2025年11月 写于香港理工大学深圳研究院
 % ================================================================
 
-classdef OutputManagerBase
+classdef OutputManagerBase < handle
     %% # 输出管理器抽象基类 - 定义统一接口
     
     properties

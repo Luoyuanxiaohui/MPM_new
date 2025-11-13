@@ -129,20 +129,26 @@ classdef VisualizerBase
         end
         
         %% # 获取保存的时间步
-        function saved_steps = get_saved_timesteps(obj, data_dir)
+        function saved_steps = get_saved_timesteps(obj, data_dir, case_type)
             % get_saved_timesteps - 获取保存的时间步
             %
             % 语法:
             %   saved_steps = obj.get_saved_timesteps(data_dir)
+            %   saved_steps = obj.get_saved_timesteps(data_dir, case_type)
             %
             % 输入参数:
             %   data_dir - 数据目录
+            %   case_type - 案例类型（可选）
             %
             % 输出参数:
             %   saved_steps - 保存的时间步数组
             try
                 hdf5_config = struct();
-                hdf5_config.output_dir = data_dir;
+                if nargin >= 3 && ~isempty(case_type)
+                    hdf5_config.case_type = case_type;
+                else
+                    hdf5_config.case_type = DirectoryManager.CASE_BEAM; % 默认案例类型
+                end
                 hdf5_manager = HDF5OutputManager(hdf5_config);
                 saved_steps = hdf5_manager.get_saved_timesteps();
             catch

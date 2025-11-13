@@ -25,18 +25,13 @@ classdef HDF5OutputManager < OutputManagerBase
             % 输入参数:
             %   config - 配置结构体
             
-            % 修改输出目录为子目录
-            if isfield(config, 'output_dir')
-                config.output_dir = fullfile(config.output_dir, 'hdf5');
-            end
-            
             % 调用父类构造函数
             obj = obj@OutputManagerBase(config);
             
             % 简化输出信息
             if isfield(config, 'verbose') && config.verbose
-                fprintf('创建 hdf5 输出管理器: 输出目录=%s, 保存间隔=%d\n', ...
-                    obj.output_dir, obj.save_interval);
+                fprintf('创建 hdf5 输出管理器: 案例类型=%s, 保存间隔=%d\n', ...
+                    obj.case_type, obj.save_interval);
             end
         end
         
@@ -49,11 +44,12 @@ classdef HDF5OutputManager < OutputManagerBase
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
             
-            filename = fullfile(obj.output_dir, obj.HDF5_FILENAME);
+            filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
 
             % 确保目录存在
-            if ~exist(obj.output_dir, 'dir')
-                mkdir(obj.output_dir);
+            [output_dir, ~, ~] = fileparts(filename);
+            if ~exist(output_dir, 'dir')
+                mkdir(output_dir);
             end
 
             % 创建或打开HDF5文件
@@ -101,7 +97,7 @@ classdef HDF5OutputManager < OutputManagerBase
             %   Grid - Grid_2D对象
             %   Particle - Particle_2D对象
             
-            filename = fullfile(obj.output_dir, obj.HDF5_FILENAME);
+            filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
 
             if ~exist(filename, 'file')
                 error('HDF5文件不存在，请先保存模拟配置');
@@ -216,7 +212,7 @@ classdef HDF5OutputManager < OutputManagerBase
             % 输出参数:
             %   data - 加载的数据
             
-            filename = fullfile(obj.output_dir, obj.HDF5_FILENAME);
+            filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
             data = [];
 
             if ~exist(filename, 'file')
@@ -253,7 +249,7 @@ classdef HDF5OutputManager < OutputManagerBase
             % 输出参数:
             %   saved_steps - 保存的时间步数组
             
-            filename = fullfile(obj.output_dir, obj.HDF5_FILENAME);
+            filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
             saved_steps = [];
 
             if ~exist(filename, 'file')
@@ -291,8 +287,8 @@ classdef HDF5OutputManager < OutputManagerBase
                 mat_filename = 'mpm_simulation_data.mat';
             end
 
-            h5_file = fullfile(obj.output_dir, obj.HDF5_FILENAME);
-            mat_file = fullfile(obj.output_dir, mat_filename);
+            h5_file = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
+            mat_file = obj.get_output_file(mat_filename, 'output_type', 'hdf5');
 
             if ~exist(h5_file, 'file')
                 warning('HDF5文件不存在: %s', h5_file);
@@ -337,7 +333,7 @@ classdef HDF5OutputManager < OutputManagerBase
             % 输出参数:
             %   dtime - 时间步长
             
-            filename = fullfile(obj.output_dir, obj.HDF5_FILENAME);
+            filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
 
             if exist(filename, 'file')
                 try
@@ -357,7 +353,7 @@ classdef HDF5OutputManager < OutputManagerBase
             % 输出参数:
             %   save_interval - 保存间隔
             
-            filename = fullfile(obj.output_dir, obj.HDF5_FILENAME);
+            filename = obj.get_output_file(obj.HDF5_FILENAME, 'output_type', 'hdf5');
 
             if ~exist(filename, 'file')
                 save_interval = obj.DEFAULT_SAVE_INTERVAL;

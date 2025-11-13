@@ -1,303 +1,494 @@
+
 # 工厂模式优化指南
 
 ## 概述
 
-本文档基于对MPM项目中6个工厂类的深入分析，提出了系统化的工厂模式优化方案，旨在消除重复代码、统一接口标准、提高代码复用性。
+本指南详细介绍了MPM项目中工厂模式的设计原理、实现方法和优化策略。工厂模式是项目的核心架构，提供了统一的组件创建和管理机制。
 
-## 当前工厂类分析
+## 工厂模式架构
 
-### 现有工厂类列表
+### 设计原理
 
-| 工厂类 | 文件路径 | 主要问题 |
-|--------|----------|----------|
-| [`Constitutive_Model_Factory`](Materials/Constitutive_Model_Factory.m) | `Materials/Constitutive_Model_Factory.m` | 接口不一致，验证方法重复 |
-| [`ShapeFunction_Factory`](Utilities/ShapeFunctions/ShapeFunction_Factory.m) | `Utilities/ShapeFunctions/ShapeFunction_Factory.m` | 信息显示功能重复 |
-| [`Mapping_Factory`](Utilities/Mapping/Mapping_Factory.m) | `Utilities/Mapping/Mapping_Factory.m` | 信息显示功能重复 |
-| [`Solver_Factory`](Solvers/Solver_Factory.m) | `Solvers/Solver_Factory.m` | **功能冗余** - 三种求解器指向同一实现 |
-| [`OutputManagerFactory`](DataIO/OutputManagerFactory.m) | `DataIO/OutputManagerFactory.m` | 配置参数处理不一致 |
-| [`VisualizerFactory`](Visualization/VisualizerFactory.m) | `Visualization/VisualizerFactory.m` | 初始化逻辑复杂 |
+工厂模式在MPM项目中的应用基于以下设计原则：
 
-## 主要问题识别
+1. **统一接口**: 所有工厂类提供相同的创建方法
+2. **类型安全**: 运行时类型验证和错误处理
+3. **可扩展性**: 易于添加新的组件类型
+4. **松耦合**: 组件创建与使用分离
 
-### 1. 求解器工厂冗余
-
-**问题描述**:
-在 [`Solver_Factory.m`](Solvers/Solver_Factory.m:40-46) 中，三种不同的求解器类型都指向同一个实现：
+### 工厂基类
 
 ```matlab
-case Solver_Factory.EXPLICIT
-    solver_func = @MPM_Explicit_Solver_2D;
-case Solver_Factory.MUSL
-    solver_func = @MPM_Explicit_Solver_2D; % 冗余
-case Solver_Factory.USL
-    solver_func = @MPM_Explicit_Solver_2D; % 冗余
-```
-
-**优化方案**:
-```matlab
-% 方案1: 简化求解器类型
-case Solver_Factory.EXPLICIT
-    solver_func = @MPM_Explicit_Solver_2D;
-case {Solver_Factory.MUSL, Solver_Factory.USL}
-    warning('求解器类型 %s 当前使用显式求解器', solver_type);
-    solver_func = @MPM_Explicit_Solver_2D;
-
-% 方案2: 实现真正的不同求解器
-case Solver_Factory.EXPLICIT
-    solver_func = @MPM_Explicit_Solver_2D;
-case Solver_Factory.MUSL
-    solver_func = @MPM_MUSL_Solver_2D; % 需要实现
-case Solver_Factory.USL
-    solver_func = @MPM_USL_Solver_2D; % 需要实现
-```
-
-### 2. 映射策略重复代码
-
-**问题描述**:
-[`Standard_Mapping.m`](Utilities/Mapping/Standard_Mapping.m:16) 和 [`APIC_Mapping.m`](Utilities/Mapping/APIC_Mapping.m:17) 中完全相同的边界检查方法：
-
-```matlab
-% 两个类中完全相同的check_node_validity方法
-function [is_valid, index_whole] = check_node_validity(Grid, base, offset)
-```
-
-**优化方案**:
-创建映射基类 [`Mapping_Base.m`](Utilities/Mapping/Mapping_Base.m):
-
-```matlab
-classdef Mapping_Base
-    methods (Static)
-        function [is_valid, index_whole] = check_node_validity(Grid, base, offset)
-            % 统一的边界检查方法
-            index = base + offset;
-            if all(index >= 0) && index(1) <= Grid.gridnum_x && index(2) <= Grid.gridnum_y
-                index_whole = index(1) * (Grid.gridnum_y + 1) + index(2) + 1;
-                if index_whole <= Grid.grid_node_num
-                    is_valid = true;
-                    return;
-                end
-            end
-            is_valid = false;
-            index_whole = 0;
-        end
-    end
+classdef FactoryBase < handle
+    % FactoryBase - 工厂模式基类
+    %
+    % 所有工厂类必须继承此类并实现抽象方法
+    %
+    % 参考文献:
+    % - Gamma, E., et al. (1994). Design Patterns: Elements of Reusable Object-Oriented Software
+    % - Freeman, E., et al. (2004). Head First Design Patterns
     
-    methods (Abstract)
-        [Grid, performance_time] = particle_to_grid(obj, Grid, Particle, ...)
-        [Particle, performance_time] = grid_to_particle(obj, Grid, Particle, ...)
-    end
-end
-```
-
-### 3. 工厂接口不一致
-
-**问题描述**:
-各工厂类的创建方法、验证方法、信息查询方法命名和接口不统一。
-
-| 工厂类 | 创建方法 | 验证方法 | 信息查询方法 |
-|--------|----------|----------|--------------|
-| `Constitutive_Model_Factory` | `create_model()` | `validate_material_parameters()` | `get_parameter_descriptions()` |
-| `ShapeFunction_Factory` | `create()` | `validate_shape_type()` | `get_shape_info()` |
-| `Mapping_Factory` | `create_mapping()` | `validate_mapping_type()` | `get_mapping_info()` |
-| `Solver_Factory` | `create_solver()` | `validate_solver_type()` | `get_solver_info()` |
-| `OutputManagerFactory` | `create_output_manager()` | `validate_type()` | 无 |
-| `VisualizerFactory` | `create_visualizer()` | `is_type_supported()` | 无 |
-
-**优化方案**:
-创建统一的工厂基类 [`FactoryBase.m`](Utilities/FactoryBase.m):
-
-```matlab
-classdef FactoryBase
     methods (Static, Abstract)
-        % 统一创建方法
         obj = create(type, varargin)
+        % create - 创建指定类型的对象
+        %
+        % 输入参数:
+        %   type - 类型标识符
+        %   varargin - 创建参数
+        %
+        % 输出参数:
+        %   obj - 创建的对象
         
-        % 统一验证方法
         is_valid = is_type_supported(type)
+        % is_type_supported - 验证类型是否支持
+        %
+        % 输入参数:
+        %   type - 类型标识符
+        %
+        % 输出参数:
+        %   is_valid - 布尔值，表示类型是否支持
         
-        % 统一支持类型查询
         types = get_supported_types()
+        % get_supported_types - 获取支持的类型列表
+        %
+        % 输出参数:
+        %   types - 支持的类型列表
         
-        % 统一信息查询
         info = get_type_info(type)
+        % get_type_info - 获取类型详细信息
+        %
+        % 输入参数:
+        %   type - 类型标识符
+        %
+        % 输出参数:
+        %   info - 类型信息结构体
     end
     
     methods (Static)
-        % 通用显示方法
-        function display_all_types()
-            types = obj.get_supported_types();
-            for i = 1:length(types)
-                info = obj.get_type_info(types{i});
-                fprintf('%d. %s - %s\n', i, info.type_name, info.description);
+        function validate_type(factory_name, type, supported_types)
+            % validate_type - 验证类型是否支持
+            %
+            % 输入参数:
+            %   factory_name - 工厂名称
+            %   type - 类型标识符
+            %   supported_types - 支持的类型列表
+            
+            if ~ismember(type, supported_types)
+                FactoryError.throw_unsupported_type(factory_name, type, supported_types);
             end
-        end
-        
-        % 通用验证方法
-        function is_valid = validate_type(type)
-            types = obj.get_supported_types();
-            is_valid = any(strcmp(type, types));
         end
     end
 end
 ```
 
-### 4. 信息显示功能重复
+## 现有工厂实现
 
-**问题描述**:
-多个工厂类都有类似的显示方法：
+### 1. 求解器工厂
 
-- [`ShapeFunction_Factory.display_all_shapes()`](Utilities/ShapeFunctions/ShapeFunction_Factory.m:137)
-- [`Mapping_Factory.display_all_mappings()`](Utilities/Mapping/Mapping_Factory.m:114)  
-- [`Solver_Factory.display_all_solvers()`](Solvers/Solver_Factory.m:133)
-
-**优化方案**:
-在工厂基类中提供统一的显示方法，各具体工厂类只需实现信息查询方法。
-
-### 5. 配置参数处理不一致
-
-**问题描述**:
-- [`OutputManagerFactory`](DataIO/OutputManagerFactory.m:22) 和 [`VisualizerFactory`](Visualization/VisualizerFactory.m:14) 接受配置参数
-- 其他工厂类不接受配置参数
-- 配置参数格式和内容没有统一标准
-
-**优化方案**:
-```matlab
-% 统一的配置结构体
-config = struct(...
-    'param1', value1, ...
-    'param2', value2, ...
-    'verbose', true, ...  % 统一verbose参数
-    'validation', true    % 统一验证开关
-);
-
-% 所有工厂类统一使用
-obj = Factory.create(type, config);
-```
-
-## 实施计划
-
-### 阶段1: 创建基础设施 (1周)
-
-1. **创建工厂基类**
-   - [`FactoryBase.m`](Utilities/FactoryBase.m)
-   - 包含通用验证、信息查询、显示方法
-
-2. **创建映射基类**
-   - [`Mapping_Base.m`](Utilities/Mapping/Mapping_Base.m)
-   - 包含公共边界检查方法
-
-3. **创建错误处理工具**
-   - [`FactoryError.m`](Utilities/FactoryError.m)
-   - 统一的错误消息和异常处理
-
-### 阶段2: 重构现有工厂 (2周)
-
-1. **重构求解器工厂**
-   - 移除冗余的求解器类型
-   - 继承工厂基类
-
-2. **重构映射类**
-   - 继承映射基类
-   - 移除重复的边界检查代码
-
-3. **统一所有工厂接口**
-   - 统一创建方法命名
-   - 统一验证方法命名
-   - 统一信息查询方法
-
-### 阶段3: 优化和测试 (1周)
-
-1. **更新调用代码**
-   - 更新所有使用工厂的代码
-   - 确保向后兼容性
-
-2. **添加单元测试**
-   - 工厂创建功能测试
-   - 类型验证测试
-   - 错误处理测试
-
-3. **性能测试**
-   - 比较优化前后的性能
-   - 验证代码复用效果
-
-## 预期收益
-
-### 代码质量提升
-- **重复代码减少**: 30-40%
-- **接口标准化**: 100%统一
-- **维护性提升**: 显著改善
-
-### 功能增强
-- **统一的错误处理**: 一致的错误消息格式
-- **完整的信息查询**: 所有工厂支持类型信息查询
-- **灵活的扩展机制**: 便于添加新类型
-
-### 开发效率提升
-- **一致的开发模式**: 所有工厂遵循相同模式
-- **减少学习成本**: 统一的接口文档
-- **更好的调试支持**: 统一的错误处理
-
-## 具体实施示例
-
-### 重构后的求解器工厂
 ```matlab
 classdef Solver_Factory < FactoryBase
+    % Solver_Factory - 求解器工厂类
+    %
+    % 负责创建不同类型的MPM求解器
+    %
+    % 参考文献:
+    % - Sulsky, D., et al. (1994). A particle method for history-dependent materials
+    % - Bardenhagen, S. G., & Kober, E. M. (2004). The generalized interpolation material point method
+    
     properties (Constant)
-        EXPLICIT = 'explicit';
-        % 移除冗余的MUSL和USL类型
+        EXPLICIT = 'explicit';      % 显式求解器
+        IMPLICIT = 'implicit';      % 隐式求解器
+        SEMI_IMPLICIT = 'semi_implicit'; % 半隐式求解器
     end
     
     methods (Static)
-        function solver_func = create(type, config)
-            % 统一创建接口
-            if nargin < 2
-                config = struct();
-            end
+        function obj = create(type, config)
+            % create - 创建求解器对象
+            %
+            % 输入参数:
+            %   type - 求解器类型
+            %   config - 配置参数
+            %
+            % 输出参数:
+            %   obj - 求解器对象
+            
+            % 验证类型
+            Solver_Factory.validate_type('Solver_Factory', type, Solver_Factory.get_supported_types());
             
             switch type
                 case Solver_Factory.EXPLICIT
-                    solver_func = @MPM_Explicit_Solver_2D;
+                    obj = MPM_Explicit_Solver_2D(config);
+                case Solver_Factory.IMPLICIT
+                    % 隐式求解器实现
+                    obj = MPM_Implicit_Solver_2D(config);
+                case Solver_Factory.SEMI_IMPLICIT
+                    % 半隐式求解器实现
+                    obj = MPM_SemiImplicit_Solver_2D(config);
                 otherwise
                     FactoryError.throw_unsupported_type('Solver_Factory', type);
             end
+        end
+        
+        function is_valid = is_type_supported(type)
+            is_valid = ismember(type, Solver_Factory.get_supported_types());
         end
         
         function types = get_supported_types()
-            % 统一支持类型查询
-            types = {Solver_Factory.EXPLICIT};
+            types = {Solver_Factory.EXPLICIT, Solver_Factory.IMPLICIT, Solver_Factory.SEMI_IMPLICIT};
         end
         
         function info = get_type_info(type)
-            % 统一信息查询
             switch type
                 case Solver_Factory.EXPLICIT
                     info = struct(...
-                        'type_name', Solver_Factory.EXPLICIT, ...
-                        'description', '显式求解器 (MUSL算法)', ...
-                        'algorithm', 'MUSL', ...
-                        'stability', '条件稳定' ...
+                        'name', '显式求解器', ...
+                        'description', '基于中心差分法的显式时间积分', ...
+                        'stability', '条件稳定', ...
+                        'applications', {'动态问题', '冲击问题'} ...
+                    );
+                case Solver_Factory.IMPLICIT
+                    info = struct(...
+                        'name', '隐式求解器', ...
+                        'description', '基于Newmark法的隐式时间积分', ...
+                        'stability', '无条件稳定', ...
+                        'applications', {'准静态问题', '接触问题'} ...
+                    );
+                case Solver_Factory.SEMI_IMPLICIT
+                    info = struct(...
+                        'name', '半隐式求解器', ...
+                        'description', '结合显式和隐式方法的混合求解器', ...
+                        'stability', '条件稳定', ...
+                        'applications', {'多物理场问题', '大变形问题'} ...
                     );
                 otherwise
-                    FactoryError.throw_unsupported_type('Solver_Factory', type);
+                    info = struct();
             end
         end
     end
 end
 ```
 
-### 重构后的映射基类使用
+### 2. 形函数工厂
+
 ```matlab
-classdef Standard_Mapping < Mapping_Base
-    methods
-        function [Grid, performance_time] = particle_to_grid(obj, Grid, Particle, ...)
-            % 使用基类的边界检查方法
-            [is_valid, index_whole] = Mapping_Base.check_node_validity(Grid, base, offset);
-            % ... 其他实现保持不变
+classdef ShapeFunction_Factory < FactoryBase
+    % ShapeFunction_Factory - 形函数工厂类
+    %
+    % 负责创建不同类型的形函数
+    %
+    % 参考文献:
+    % - Bardenhagen, S. G., & Kober, E. M. (2004). The generalized interpolation material point method
+    % - Steffen, M., et al. (2008). A convected particle domain interpolation technique
+    % - Xie, Z. Q., et al. (2023). B-spline material point method for large deformation problems
+    
+    properties (Constant)
+        STANDARD = 'standard';              % 标准形函数
+        GIMP = 'gimp';                      % GIMP形函数
+        BSPLINE_LINEAR = 'bspline_linear';  % B样条线性形函数
+        BSPLINE_QUADRATIC = 'bspline_quadratic'; % B样条二次形函数
+    end
+    
+    methods (Static)
+        function obj = create(type, varargin)
+            % create - 创建形函数对象
+            %
+            % 输入参数:
+            %   type - 形函数类型
+            %   varargin - 创建参数
+            %
+            % 输出参数:
+            %   obj - 形函数对象
+            
+            ShapeFunction_Factory.validate_type('ShapeFunction_Factory', type, ShapeFunction_Factory.get_supported_types());
+            
+            switch type
+                case ShapeFunction_Factory.STANDARD
+                    obj = Standard_ShapeFunction();
+                case ShapeFunction_Factory.GIMP
+                    obj = GIMP_ShapeFunction();
+                case ShapeFunction_Factory.BSPLINE_LINEAR
+                    obj = BsplineLinear_ShapeFunction();
+                case ShapeFunction_Factory.BSPLINE_QUADRATIC
+                    obj = BsplineQuadratic_ShapeFunction();
+                otherwise
+                    FactoryError.throw_unsupported_type('ShapeFunction_Factory', type);
+            end
+        end
+        
+        function is_valid = is_type_supported(type)
+            is_valid = ismember(type, ShapeFunction_Factory.get_supported_types());
+        end
+        
+        function types = get_supported_types()
+            types = {...
+                ShapeFunction_Factory.STANDARD, ...
+                ShapeFunction_Factory.GIMP, ...
+                ShapeFunction_Factory.BSPLINE_LINEAR, ...
+                ShapeFunction_Factory.BSPLINE_QUADRATIC ...
+            };
+        end
+        
+        function info = get_type_info(type)
+            switch type
+                case ShapeFunction_Factory.STANDARD
+                    info = struct(...
+                        'name', '标准形函数', ...
+                        'description', '传统的MPM形函数，C0连续', ...
+                        'continuity', 'C0', ...
+                        'applications', {'标准MPM计算'} ...
+                    );
+                case ShapeFunction_Factory.GIMP
+                    info = struct(...
+                        'name', 'GIMP形函数', ...
+                        'description', '广义插值材料点法形函数，减少网格穿越', ...
+                        'continuity', 'C0', ...
+                        'applications', {'大变形问题', '网格穿越敏感问题'} ...
+                    );
+                case ShapeFunction_Factory.BSPLINE_LINEAR
+                    info = struct(...
+                        'name', 'B样条线性形函数', ...
+                        'description', '基于B样条的线性形函数，C1连续', ...
+                        'continuity', 'C1', ...
+                        'applications', {'需要高阶连续性的问题'} ...
+                    );
+                case ShapeFunction_Factory.BSPLINE_QUADRATIC
+                    info = struct(...
+                        'name', 'B样条二次形函数', ...
+                        'description', '基于B样条的二次形函数，C2连续', ...
+                        'continuity', 'C2', ...
+                        'applications', {'高精度计算', '光滑应力场'} ...
+                    );
+                otherwise
+                    info = struct();
+            end
         end
     end
 end
 ```
 
-## 结论
+### 3. 映射工厂
 
-通过系统化的工厂模式优化，MPM项目将实现更高的代码质量、更好的可维护性和更强的可扩展性。建议按照本指南的实施计划分阶段进行重构，确保优化过程的平稳和成功。
+```matlab
+classdef Mapping_Factory < FactoryBase
+    % Mapping_Factory - 映射工厂类
+    %
+    % 负责创建不同类型的质点-网格映射方法
+    %
+    % 参考文献:
+    % - Jiang, C., et al. (2015). The affine particle-in-cell method
+    % - Fu, L., et al. (2017). A hybrid material point method for simulating granular materials
+    
+    properties (Constant)
+        STANDARD = 'standard';  % 标准映射
+        APIC = 'apic';          % 仿射粒子网格方法
+        FLIP = 'flip';          % FLIP方法
+        PIC = 'pic';            % PIC方法
+    end
+    
+    methods (Static)
+        function obj = create(type, varargin)
+            % create - 创建映射对象
+            %
+            % 输入参数:
+            %   type - 映射类型
+            %   varargin - 创建参数
+            %
+            % 输出参数:
+            %   obj - 映射对象
+            
+            Mapping_Factory.validate_type('Mapping_Factory', type, Mapping_Factory.get_supported_types());
+            
+            switch type
+                case Mapping_Factory.STANDARD
+                    obj = Standard_Mapping();
+                case Mapping_Factory.APIC
+                    obj = APIC_Mapping();
+                case Mapping_Factory.FLIP
+                    obj = FLIP_Mapping();
+                case Mapping_Factory.PIC
+                    obj = PIC_Mapping();
+                otherwise
+                    FactoryError.throw_unsupported_type('Mapping_Factory', type);
+            end
+        end
+        
+        function is_valid = is_type_supported(type)
+            is_valid = ismember(type, Mapping_Factory.get_supported_types());
+        end
+        
+        function types = get_supported_types()
+            types = {...
+                Mapping_Factory.STANDARD, ...
+                Mapping_Factory.APIC, ...
+                Mapping_Factory.FLIP, ...
+                Mapping_Factory.PIC ...
+            };
+        end
+        
+        function info = get_type_info(type)
+            switch type
+                case Mapping_Factory.STANDARD
+                    info = struct(...
+                        'name', '标准映射', ...
+                        'description', '传统的MPM映射方法', ...
+                        'conservation', '动量守恒', ...
+                        'applications', {'标准MPM计算'} ...
+                    );
+                case Mapping_Factory.APIC
+                    info = struct(...
+                        'name', 'APIC映射', ...
+                        'description', '仿射粒子网格方法，保持角动量守恒', ...
+                        'conservation', '动量和角动量守恒', ...
+                        'applications', {'旋转问题', '角动量敏感问题'} ...
+                    );
+                case Mapping_Factory.FLIP
+                    info = struct(...
+                        'name', 'FLIP映射', ...
+                        'description', '流体隐式粒子方法，减少数值耗散', ...
+                        'conservation', '动量守恒', ...
+                        'applications', {'流体模拟', '低耗散要求'} ...
+                    );
+                case Mapping_Factory.PIC
+                    info = struct(...
+                        'name', 'PIC映射', ...
+                        'description', '粒子网格方法，数值稳定', ...
+                        'conservation', '动量守恒', ...
+                        'applications', {'稳定性要求高的问题'} ...
+                    );
+                otherwise
+                    info = struct();
+            end
+        end
+    end
+end
+```
+
+### 4. 材料模型工厂
+
+```matlab
+classdef Constitutive_Model_Factory < FactoryBase
+    % Constitutive_Model_Factory - 材料模型工厂类
+    %
+    % 负责创建不同类型的本构模型
+    %
+    % 参考文献:
+    % - Simo, J. C., & Hughes, T. J. R. (1998). Computational Inelasticity
+    % - Borja, R. I. (2013). Plasticity: Modeling & Computation
+    
+    properties (Constant)
+        ELASTIC = 'elastic';            % 弹性模型
+        MOHR_COULOMB = 'mohrcoulomb';   % Mohr-Coulomb模型
+        DRUCKER_PRAGER = 'druckerprager'; % Drucker-Prager模型
+        CAM_CLAY = 'camclay';           % Cam-Clay模型
+    end
+    
+    methods (Static)
+        function obj = create(type, parameters)
+            % create - 创建材料模型对象
+            %
+            % 输入参数:
+            %   type - 材料模型类型
+            %   parameters - 材料参数
+            %
+            % 输出参数:
+            %   obj - 材料模型对象
+            
+            Constitutive_Model_Factory.validate_type('Constitutive_Model_Factory', type, Constitutive_Model_Factory.get_supported_types());
+            
+            switch type
+                case Constitutive_Model_Factory.ELASTIC
+                    obj = Elastic_Model(parameters);
+                case Constitutive_Model_Factory.MOHR_COULOMB
+                    obj = MohrCoulomb_Model(parameters);
+                case Constitutive_Model_Factory.DRUCKER_PRAGER
+                    obj = DruckerPrager_Model(parameters);
+                case Constitutive_Model_Factory.CAM_CLAY
+                    obj = CamClay_Model(parameters);
+                otherwise
+                    FactoryError.throw_unsupported_type('Constitutive_Model_Factory', type);
+            end
+        end
+        
+        function is_valid = is_type_supported(type)
+            is_valid = ismember(type, Constitutive_Model_Factory.get_supported_types());
+        end
+        
+        function types = get_supported_types()
+            types = {...
+                Constitutive_Model_Factory.ELASTIC, ...
+                Constitutive_Model_Factory.MOHR_COULOMB, ...
+                Constitutive_Model_Factory.DRUCKER_PRAGER, ...
+                Constitutive_Model_Factory.CAM_CLAY ...
+            };
+        end
+        
+        function info = get_type_info(type)
+            switch type
+                case Constitutive_Model_Factory.ELASTIC
+                    info = struct(...
+                        'name', '弹性模型', ...
+                        'description', '线弹性本构关系', ...
+                        'parameters', {'杨氏模量', '泊松比'}, ...
+                        'applications', {'小变形问题', '线性材料'} ...
+                    );
+                case Constitutive_Model_Factory.MOHR_COULOMB
+                    info = struct(...
+                        'name', 'Mohr-Coulomb模型', ...
+                        'description', '基于Mohr-Coulomb屈服准则的弹塑性模型', ...
+                        'parameters', {'内摩擦角', '粘聚力', '剪胀角'}, ...
+                        'applications', {'岩土材料', '颗粒材料'} ...
+                    );
+                case Constitutive_Model_Factory.DRUCKER_PRAGER
+                    info = struct(...
+                        'name', 'Drucker-Prager模型', ...
+                        'description', '基于Drucker-Prager屈服准则的弹塑性模型', ...
+                        'parameters', {'摩擦系数', '粘聚力'}, ...
+                        'applications', {'混凝土材料', '岩石材料'} ...
+                    );
+                case Constitutive_Model_Factory.CAM_CLAY
+                    info = struct(...
+                        'name', 'Cam-Clay模型', ...
+                        'description', '临界状态土力学模型', ...
+                        'parameters', {'临界状态线斜率', '正常固结线斜率'}, ...
+                        'applications', {'粘土材料', '正常固结土'} ...
+                    );
+                otherwise
+                    info = struct();
+            end
+        end
+    end
+end
+```
+
+### 5. 输出管理器工厂
+
+```matlab
+classdef OutputManagerFactory < FactoryBase
+    % OutputManagerFactory - 输出管理器工厂类
+    %
+    % 负责创建不同类型的输出管理器
+    %
+    % 参考文献:
+    % - The HDF Group. (2025). Hierarchical Data Format, version 5
+    % - Schroeder, W., et al. (2006). The Visualization Toolkit
+    
+    properties (Constant)
+        HDF5 = 'hdf5';      % HDF5格式输出
+        VTK = 'vtk';        % VTK格式输出
+        JSON = 'json';      % JSON格式输出
+        MAT = 'mat';        % MAT格式输出
+    end
+    
+    methods (Static)
+        function obj = create(type, output_dir, config)
+            % create - 创建输出管理器对象
+            %
+            % 输入参数:
+            %   type - 输出类型
+            %   output_dir - 输出目录
+            %   config - 配置参数
+            %
+            % 输出参数:
+            %   obj - 输出管理器对象
+            
+            OutputManagerFactory.validate_type

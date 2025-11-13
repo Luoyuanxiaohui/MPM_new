@@ -23,7 +23,12 @@ classdef DirectoryManager
         CASE_GRANULAR = 'granular';
         CASE_STRIP_FOOTING = 'strip_footing';
         
-        % 输出类型子目录
+        % 输出类型子目录（按照新架构）
+        SUBDIR_CONFIG = 'config';
+        SUBDIR_RESULTS = 'results';
+        SUBDIR_TEMP = 'temp';
+        
+        % 结果文件子目录
         SUBDIR_VTK = 'vtk';
         SUBDIR_JSON = 'json';
         SUBDIR_HDF5 = 'hdf5';
@@ -41,6 +46,7 @@ classdef DirectoryManager
             %   output_dir = DirectoryManager.get_case_output_dir(case_type)
             %   output_dir = DirectoryManager.get_case_output_dir(case_type, 'timestamp', true)
             %   output_dir = DirectoryManager.get_case_output_dir(case_type, 'output_type', 'vtk')
+            %   output_dir = DirectoryManager.get_case_output_dir(case_type, 'category', 'results')
             %
             % 输入参数:
             %   case_type - 案例类型 ('beam', 'slope', 'free_fall', 'srf', 'slope_instability')
@@ -48,6 +54,7 @@ classdef DirectoryManager
             %       'timestamp' - 是否添加时间戳 (默认: false)
             %       'subfolder' - 子文件夹名称
             %       'output_type' - 输出类型 ('vtk', 'json', 'hdf5', 'mat', 'images', 'videos')
+            %       'category' - 目录类别 ('config', 'results', 'temp') (默认: 'results')
             %
             % 输出参数:
             %   output_dir - 输出目录路径
@@ -57,6 +64,7 @@ classdef DirectoryManager
             addParameter(p, 'timestamp', false, @islogical);
             addParameter(p, 'subfolder', '', @ischar);
             addParameter(p, 'output_type', '', @ischar);
+            addParameter(p, 'category', 'results', @ischar);
             parse(p, varargin{:});
             
             % 创建基础目录
@@ -66,6 +74,19 @@ classdef DirectoryManager
             if p.Results.timestamp
                 timestamp = datestr(now, 'yyyymmdd_HHMMSS');
                 base_dir = fullfile(base_dir, timestamp);
+            end
+            
+            % 添加目录类别
+            switch p.Results.category
+                case 'config'
+                    base_dir = fullfile(base_dir, DirectoryManager.SUBDIR_CONFIG);
+                case 'results'
+                    base_dir = fullfile(base_dir, DirectoryManager.SUBDIR_RESULTS);
+                case 'temp'
+                    base_dir = fullfile(base_dir, DirectoryManager.SUBDIR_TEMP);
+                otherwise
+                    % 使用默认的results目录
+                    base_dir = fullfile(base_dir, DirectoryManager.SUBDIR_RESULTS);
             end
             
             % 添加输出类型子目录

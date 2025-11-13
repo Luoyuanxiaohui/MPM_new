@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<VTKFile type="Collection" version="0.1" byte_order="LittleEndian" compressor="vtkZLibDataCompressor">
+  <Collection>
+    <DataSet timestep="0.000000" group="" part="0" file="mpm_1.vtu"/>
+    <DataSet timestep="0.080000" group="" part="0" file="mpm_2.vtu"/>
+    <DataSet timestep="0.160000" group="" part="0" file="mpm_3.vtu"/>
+    <DataSet timestep="0.240000" group="" part="0" file="mpm_4.vtu"/>
+    <DataSet timestep="0.320000" group="" part="0" file="mpm_5.vtu"/>
+    <DataSet timestep="0.400000" group="" part="0" file="mpm_6.vtu"/>
+  </Collection>
+</VTKFile>

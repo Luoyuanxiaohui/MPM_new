@@ -20,13 +20,14 @@ classdef JSONOutputManager < OutputManagerBase
             % 输入参数:
             %   config - 配置结构体
             
-            % 修改输出目录为子目录
-            if isfield(config, 'output_dir')
-                config.output_dir = fullfile(config.output_dir, 'json');
-            end
-            
             % 调用父类构造函数
             obj = obj@OutputManagerBase(config);
+            
+            % 简化输出信息
+            if isfield(config, 'verbose') && config.verbose
+                fprintf('创建 JSON 输出管理器: 案例类型=%s, 保存间隔=%d\n', ...
+                    obj.case_type, obj.save_interval);
+            end
         end
         
         %% # 保存数据

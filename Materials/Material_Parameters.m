@@ -59,7 +59,7 @@ classdef Material_Parameters
             obj = obj.compute_elastic_constants();
 
             % 创建本构模型
-            obj.constitutive_model = Constitutive_Model_Factory.create_model(material_type);
+            obj.constitutive_model = Constitutive_Model_Factory.create(material_type);
         end
 
         %% # 计算弹性常数

@@ -1,3 +1,4 @@
+
 # MPM物质点法模拟系统
 
 ## 项目简介
@@ -14,6 +15,28 @@ Springer, 2023, Scientific Computation Series
 本书提供了物质点法(MPM)及其变体的基本理论、实际实现以及核心和新兴应用的介绍。MPM通过将材料表示为覆盖在背景网格上的一组质点，结合了有限元分析(FEM)和无网格方法的优点，背景网格作为计算草稿纸。
 
 本书展示了MPM如何在不要求过于复杂实现的情况下，实现对各种材料行为的鲁棒、准确和高效模拟。MPM及其变体已被证明在模拟大量高变形和复杂工程问题方面是成功的，例如泡沫致密化、海冰动力学、滑坡和能量装置爆炸等，并且最近在电影工业中找到了应用。
+
+### 投影方案参考文献
+**A generalized projection algorithm for overcoming volumetric locking in explicit material point method**
+*Kai-Yuan He, Yin-Fu Jin, Xi-Wen Zhou, Zhen-Yu Yin, Xiangsheng Chen*
+Computers and Geotechnics, Volume 176, 2025, 107391
+https://doi.org/10.1016/j.compgeo.2025.107391
+
+**论文摘要：**
+物质点法(MPM)在模拟近似不可压缩材料时经常遇到体积锁定问题，这主要是由于不适当的离散化策略造成的。例如，低阶网格与大量质点（用于提高积分精度）的组合导致积分点与网格自由度不匹配，从而产生过约束系统。现有的缓解方法通常受到特定材料模型的限制，仅适用于某些MPM公式，或者需要对当前MPM算法进行重大修改。为了解决这个问题，本研究提出了一种广义投影算法，在显式MPM中表现优异。所提出的算法仅需对原始MPM公式进行最小修改，通过引入额外的稀疏投影网格并在该网格上执行质点体积应变的映射和重映射校正。投影过程对基函数的选择（即使用的MPM版本）没有限制，并且对于不同的材料模型，只需要提取和投影体积应变分量。所提出的方法不仅适用于任何形式的MPM，还适用于各种材料模型，包括小变形、有限变形和弱可压缩流体。与之前的标准MPM相比，由网格投影引起的计算成本轻微增加是可以接受的。通过一系列基准示例研究了投影算法的准确性，并讨论了投影网格的最优配置。此外，还深入研究了计算效率和广泛适用性等方面。所有结果都表明，所提出的方法可以在不可压缩材料模拟中预测准确的位移和应力场，证实了所提出的MPM方法有效缓解了体积锁定。
+
+**关键词：** 物质点法；体积锁定；不可压缩材料；投影网格；小变形；有限变形；流体
+
+### 案例设置参考文献
+**An implicit locking-free B-spline Material Point Method for large strain geotechnical modelling**
+*Mian Xie, Pedro Navas, Susana López-Querol*
+International Journal for Numerical and Analytical Methods in Geomechanics, Volume 47, Issue 13, 2023
+https://doi.org/10.1002/nag.3599
+
+**论文摘要：**
+物质点法(MPM)在大变形岩土工程问题的数值模拟中引起了广泛关注。MPM的流行主要是因为其公式与有限元法具有显著的相似性。在MPM中，迭代点可以独立于网格移动，从而能够解决大变形问题。然而，正因为如此，原始MPM公式遭受了众所周知的单元穿越噪声和体积锁定不稳定性，导致强烈的应力场振荡。本文提出了一种新颖的隐式无锁定B样条MPM，将应力振荡控制在可忽略的水平。一种新颖但非常直接的B样条形函数实现过程，避免了复杂的质点搜索算法，提供了从原始MPM到这种鲁棒B样条MPM的无缝转换，旨在模拟大应变岩土工程问题。新提出的体积锁定缓解策略也非常容易实现，这有助于本研究的可重复性。所提出的方法通过三个数值研究进行了验证：颗粒柱坍塌实验、边坡破坏和大贯入基础。所提出的数值方法与文献中报道的实验和先前的数值研究吻合良好。此外，这些数值示例表明，所提出的方法比其他可用方法提供了更显著的应力场。
+
+**关键词：** 物质点法；B样条形函数；体积锁定；大变形；岩土工程
 
 ### 相关研究论文
 **Xi-Wen Zhou, Yin-Fu Jin, Kai-Yuan He, Zhen-Yu Yin,**
@@ -32,12 +55,27 @@ https://doi.org/10.1016/j.cma.2025.117734
 ### 运行示例
 ```matlab
 % 运行梁模型测试
-Test_Beam_New();
+Test_Beam();
+
+% 运行颗粒柱坍塌测试
+Test_Granular_Column_Collapse();
+
+% 运行边坡失稳测试
+Test_Slope_Instability();
+
+% 运行条形基础测试
+Test_Strip_Footing();
+```
+
+### 使用Config配置的示例
+```matlab
+% 运行使用Config配置的梁模型测试
+Test_Beam_WithConfig();
 ```
 
 ### 验证工具
-- **形函数测试**: [`Test_ShapeFunctions.m`](Test_ShapeFunctions.m) - 验证所有形函数实现
-- **FEM对比**: [`Compare_FEM_MPM.m`](PostProcessing/Compare_FEM_MPM.m) - 与有限元结果对比
+- **形函数测试**: [`Test_ShapeFunctions.m`](Tests/UnitTests/Test_ShapeFunctions.m) - 验证所有形函数实现
+- **FEM对比**: [`Compare_FEM_MPM.m`](PostProcessing/Beam/Compare_FEM_MPM.m) - 与有限元结果对比
 - **性能分析**: 内置性能统计和优化建议
 
 ## 系统架构
@@ -50,6 +88,12 @@ Test_Beam_New();
   - **ShapeFunctions/**: 形函数系统
   - **Mapping/**: 映射策略
   - **Boundary/**: 边界条件
+- **Config/**: 配置管理
+  - **DefaultConfig.m**: 默认配置基类
+  - **BeamConfig.m**: 梁案例配置
+  - **GranularConfig.m**: 颗粒柱坍塌配置
+  - **SlopeConfig.m**: 边坡失稳配置
+  - **StripFootingConfig.m**: 条形基础配置
 
 ### 工厂模式设计
 - ✅ **求解器工厂**: 统一管理求解器创建
@@ -76,6 +120,26 @@ Test_Beam_New();
 - ✅ **权重归一化**: 所有节点权重和=1.0
 - ✅ **梯度连续性**: 梯度计算正确连续
 - ✅ **坐标转换**: 与参考代码一致
+
+## 投影方案
+
+### 体积锁定解决方案
+本项目实现了HE(2025)提出的广义投影算法，用于解决MPM中的体积锁定问题：
+
+- **投影网格**: 使用比背景网格稀疏的投影网格（间距比2.0）
+- **体积应变修正**: 在投影网格上平滑体积应变增量
+- **通用性**: 适用于任何MPM版本和多种材料模型
+- **最小修改**: 仅需对原始MPM公式进行最小修改
+
+### 启用投影方案
+```matlab
+% 配置投影方案
+projection_config.enabled = true;      % 启用投影方案
+projection_config.gamma_ratio = 2.0;   % 投影网格间距比
+
+% 创建投影方案对象
+projection_scheme = ProjectionScheme(projection_config);
+```
 
 ## 性能优化状态
 
@@ -112,6 +176,18 @@ simulation.shape_function_type = 'bspline_quadratic';  % 形函数类型
 
 % 运行模拟
 [simulation, Grid, Particle] = simulation.solve(Grid, Particle, config);
+```
+
+### 使用Config配置
+```matlab
+% 创建配置对象
+config = BeamConfig('beam_length', 18.0, 'beam_height', 4.0);
+
+% 显示配置信息
+config.display_config();
+
+% 验证配置
+[is_valid, issues] = config.validate_config();
 ```
 
 ### 形函数配置示例
@@ -194,13 +270,34 @@ MPM_Simulation/
 │   ├── VTKOutputManager.m
 │   ├── JSONOutputManager.m
 │   └── MATOutputManager.m
-├── Example/                # 示例
-│   ├── Test_Beam_New.m
-│   ├── Test_Slope_Stability.m
+├── Config/                 # 配置管理
+│   ├── DefaultConfig.m     # 默认配置基类
+│   ├── BeamConfig.m        # 梁案例配置
+│   ├── GranularConfig.m    # 颗粒柱坍塌配置
+│   ├── SlopeConfig.m       # 边坡失稳配置
+│   └── StripFootingConfig.m # 条形基础配置
+├── Examples/               # 示例
+│   ├── Beam/
+│   │   ├── Test_Beam.m
+│   │   ├── Test_Beam_WithConfig.m
+│   │   └── Test_Beam_VTK.m
+│   ├── Granular/
+│   │   ├── Test_Granular_Column_Collapse.m
+│   │   └── Test_Granular_Column_Collapse_VTK.m
+│   ├── Slope/
+│   │   ├── Test_Slope_Instability.m
+│   │   ├── Test_Slope_Stability.m
+│   │   └── Test_Slope_Instability_VTK.m
+│   ├── StripFooting/
+│   │   ├── Test_Strip_Footing.m
+│   │   └── Test_Strip_Footing_VTK.m
 │   └── SlopeAnalysis/
+│       ├── LEM_Comparison.m
+│       └── SRF_Analysis.m
 ├── PostProcessing/         # 后处理
-│   ├── PostProcess_Beam.m
-│   └── Compare_FEM_MPM.m
+│   ├── Beam/
+│   │   ├── PostProcess_Beam.m
+│   │   └── Compare_FEM_MPM.m
 ├── Visualization/          # 可视化
 │   ├── PlotConfig.m
 │   ├── VisualizerBase.m
@@ -210,6 +307,8 @@ MPM_Simulation/
 │   ├── AnalysisVisualizer.m
 │   └── AnimationGenerator.m
 └── Documentation/          # 文档
+    ├── MPM_Project_Development_Guide.md
+    ├── Factory_Pattern_Optimization_Guide.md
     ├── Creating_New_Case_Guide.md
     ├── Projection_Scheme_Usage.md
     └── Slope_Case_Usage.md
@@ -224,6 +323,8 @@ MPM_Simulation/
 5. **完整MPM流程**: 包含质点到网格、网格更新、网格到质点的完整流程
 6. **验证工具**: 内置形函数验证和FEM对比工具
 7. **性能优化**: 向量化计算和内存预分配
+8. **配置管理**: 统一的参数配置系统
+9. **投影方案**: 基于HE(2025)的体积锁定解决方案
 
 ## 运行要求
 - MATLAB R2020a 或更高版本
@@ -235,6 +336,8 @@ MPM_Simulation/
 - ✅ 性能分析和优化
 - ✅ FEM对比验证框架
 - ✅ 工厂模式重构
+- ✅ 配置管理系统
+- ✅ 投影方案实现
 - 🔄 性能优化实施
 - 🔄 Taichi迁移准备
 
@@ -249,19 +352,4 @@ MPM_Simulation/
 6. **配置验证** - 输入参数验证机制
 
 ### 阶段2: Taichi迁移准备
-1. **数据接口标准化** - JSON格式前处理输出
-2. **模块化重构** - 便于Taichi移植
-3. **性能基准测试** - 建立性能对比基准
-
-### 阶段3: Taichi实现
-1. **核心算法移植** - P2G/G2P映射到Taichi
-2. **性能优化** - 利用Taichi并行计算能力
-3. **前后处理集成** - MATLAB前处理 + Taichi计算 + ParaView后处理
-
-## 贡献指南
-欢迎提交问题和改进建议！主要关注：
-1. 形函数实现的正确性验证
-2. 映射策略的优化
-3. 性能提升
-4. 新功能扩展
-5. Taichi迁移支持
+1. **数据接口标准化** -
